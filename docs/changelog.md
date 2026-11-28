@@ -1,6 +1,6 @@
 # What's New
 
-## Unreleased
+## 0.6.4
 
 - **Run `contextspy db-upgrade` once before starting** (schema v10 to v11). It backs the database up first; a 6 GB
   database took under 3 minutes.
