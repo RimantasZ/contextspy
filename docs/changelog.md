@@ -2,27 +2,40 @@
 
 ## Unreleased
 
+- **Run `contextspy db-upgrade` once before starting** (schema v10 to v11). It backs the database up first; a 6 GB
+  database took under 3 minutes.
 - **Reopen the last closed session** ([#106](https://github.com/RimantasZ/contextspy/issues/106)) with **Reopen
   session** or `contextspy session reopen`. An active session is ended first.
-- **Run `contextspy db-upgrade` once before starting** (schema v10 to v11; the server refuses to start until you do).
-  It backs the database up first. On a 6 GB database with about 8,700 requests it took under 3 minutes.
-- **Images are counted** ([#104](https://github.com/RimantasZ/contextspy/issues/104)). A pasted image used to show as
-  an *Other* block of a few tokens. It is now part of the user message (or of the tool result) with an estimate from
-  its dimensions and the model, marked with a badge in the block map and listed in the block inspector. Models with no
-  published rule get a rough estimate.
-- Text documents are now counted; they used to be dropped. Encoded binary data in unrecognised items, including
-  generated images, is no longer counted as text, which could add tens of thousands of tokens.
-- PDFs, other files, audio and video are identified but not estimated yet.
-- Only requests whose bodies are still stored can be recalculated; older ones keep their previous figures.
+- **Images are counted** ([#104](https://github.com/RimantasZ/contextspy/issues/104)), estimated from dimensions and
+  model (roughly where no rule is published), and marked in the block map and inspector.
+- Text documents are now counted, and encoded binary data is no longer counted as text. PDFs, other files, audio and
+  video are identified but not estimated.
+- Only requests with stored bodies are recalculated.
+
+## 0.6.3
+
+- Hot spots results are cached, so sorting, paging and filtering are faster
+  ([#67](https://github.com/RimantasZ/contextspy/issues/67)). In-place changes such as archiving can take up to a
+  minute to show.
+- The *dropped* badge in Hot spots now shows only in the expanded row.
+- The dashboard activity chart shows the newest request on the left
+  ([#99](https://github.com/RimantasZ/contextspy/issues/99)).
+- Updated UI dependencies to fix vulnerabilities.
+- Docs: `brew trust` step for Homebrew installs and upgrades, and a demo video.
 
 ## 0.6.2
 
-New `contextspy db-switch NAME` swaps the active database with a shelved one, so you can start a clean database
-(`--new`) for a test session and come back to the old one later; it moves the `.db` file and its backups, never
-overwrites anything and handles the WAL files safely (see *Switching databases* in the CLI guide). Lineage analysis
-loads much faster on a cold start and its cached results are invalidated correctly when a session changes. Sessions
-and conversations now show total tokens, the session trend chart is easier to read (panning, at most four labels,
-extra metrics), and the *End session* button refreshes properly. No `db-upgrade` is needed.
+No `db-upgrade` needed.
+
+- New `contextspy db-switch NAME` swaps the active database with a shelved one (`--new` starts a clean one). See
+  *Switching databases* in the CLI guide.
+- **New session trend chart:** per-request context size, cache hit %, output tokens, blocks, TTFT or latency, plus
+  context and output composition. One line per conversation; pan through history and click a point to open the request.
+- Sessions and conversations show total tokens.
+- Very long sessions: cold-start conversation analysis is about 3.5 times faster, and refreshes take milliseconds
+  until the data changes.
+- Better parent detection after a rewind or fork; some requests with no parent now show as ambiguous.
+- Fixed the *End session* button not refreshing, and the ordering of restore vs. migration backups.
 
 ## 0.6.0
 
@@ -34,20 +47,6 @@ extra metrics), and the *End session* button refreshes properly. No `db-upgrade`
   older requests keep generic source labels and have no file paths.
 - Two defaults changed: payloads are **no longer deleted after 7 days** (see *Retention and archive*), and new
   databases use incremental auto-vacuum.
-
-### Session trend chart
-
-- The session Summary gets a second chart next to *Token usage over time*. It plots a metric **per request**, by
-  request number: **Context size (estimated)**, **Cache hit %** (same figure as *Cached share* in request detail),
-  **Output tokens (estimated)**, **Blocks (input)**, **TTFT** or **Latency**. The chart shows the latest 100 requests;
-  pan back with the slider, the arrow buttons or by dragging, and use **Latest** to return (it follows new requests
-  while you stay at the end).
-- **Context composition** and **Output composition** (text vs thinking) are stacked areas for one conversation (pick it
-  from the list; the largest is the default), with the donut's category colours. Switch between tokens and
-  **% of total**; the tooltip lists every part.
-- One line per conversation, with a checkbox to show or hide each; the auxiliary group starts hidden. The tooltip flags requests whose
-  context is only partly captured (their context size is under-reported). Click a point to open the request.
-- The selected metric is kept in the page URL. The data comes from `GET /api/sessions/{id}/trend`.
 
 ### Hot spots
 
@@ -103,21 +102,7 @@ extra metrics), and the *End session* button refreshes properly. No `db-upgrade`
 - Claude Code's per-request `x-anthropic-billing-header` line no longer makes the system prompt look like a new block
   each time (applied to existing data by `db-upgrade`; already-purged blocks cannot be re-keyed).
 - `contextspy status` / restore listed the newest backup wrongly once schema versions reached two digits.
-- A restore made in second :00 of the same minute as a migration backup was listed before it (newest-last ordering).
 - Compact request cards show the lineage icon tooltip on hover and focus.
-- Conversation analysis of very long sessions is about three and a half times as fast from a cold start (about 17 s
-  instead of 59 s for a 4,000-request session, 2.8 s instead of 6 s for a 560-request one): requests are prepared once
-  instead of for every comparison, a request that simply extends an earlier one is scored without comparing block by
-  block, and blocks are loaded without building database objects.
-- Opening or refreshing a long session no longer repeats the revision check on every request: the conversation views,
-  the dashboard and their 5-second refreshes answer in milliseconds instead of about 2.3 s (4,000-request session)
-  until something is written to the database. A change made by another process is noticed within a minute.
-- When a request continues from an early point of a long conversation (a rewind, or a fork from an old turn),
-  candidate parents are now ranked by how much of their own context the request contains, so the right parent is no
-  longer crowded out by the later turns. In rare cases a request that used to show no parent now shows as ambiguous.
-- The check that decides whether the cached conversation analysis is still current (run on every conversation or
-  trend request) is about a third faster on very long sessions (3.4 s to 2.3 s on a 4,000-request session). It no longer
-  reads block `attrs`, so editing `attrs`, `source_key`, `json_path` or `file_path` alone no longer refreshes the analysis.
 
 ## v0.5.3
 
