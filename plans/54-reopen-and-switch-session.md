@@ -1,8 +1,12 @@
-# Separate "Reopen" and "Switch" for sessions
+# Separate "Reopen" and "Switch" for sessions (issue #54)
 
 Status: **draft 2026-11-29, for review. Nothing implemented.**
 
+Issue [#54](https://github.com/RimantasZ/contextspy/issues/54), *feat: ability to resume and switch sessions*.
 Follows `archive/106-reopen-last-session.md` (issue #106), released in v0.6.4.
+
+The issue allows either separate stopped/closed states or reopening any session. This plan takes the
+second: no new state.
 
 ## Problem
 
@@ -126,7 +130,7 @@ The timeline fix from #106 (gap rows bounded by session starts only) already cov
 ## Not in scope
 
 Moving requests between sessions, merging sessions, linking lineage across sessions, tracking several
-active intervals per session, a session per agent.
+active intervals per session, a session per agent, request pinning (left for later by the issue).
 
 ## Decisions to confirm
 
