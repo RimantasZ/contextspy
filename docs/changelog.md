@@ -1,5 +1,14 @@
 # What's New
 
+## 0.6.5
+
+- **Reopen and switch sessions** ([#54](https://github.com/RimantasZ/contextspy/issues/54)). Any ended session that is
+  not archived can be continued: **Reopen session** when none is active, **Switch to session** (or
+  `contextspy session switch <id>`) to end the active one first.
+- **Changed since 0.6.4:** `session reopen` takes an optional id and no longer ends an active session. The API field
+  `reopenable_session_id` is removed.
+- Ending an already ended session no longer changes its end time.
+
 ## 0.6.4
 
 - **Run `contextspy db-upgrade` once before starting** (schema v10 to v11). It backs the database up first; a 6 GB

@@ -113,17 +113,23 @@ recording labels, not proof that requests form one conversation.
 ```
 contextspy session start <name>   Start a named session
 contextspy session end            End the currently active session
-contextspy session reopen         Reopen the last closed session
+contextspy session reopen [id]    Reopen an ended session while none is active
+contextspy session switch <id>    End the active session and continue an ended one
 contextspy session list           List session names, IDs, timestamps, and status (active / ended / archived)
 contextspy session archive <id>   Remove an ended session's raw payloads and block text (one-way)
 ```
 
 These commands require the dashboard/API to be running.
 
-**Reopening.** `contextspy session reopen` (or **Reopen session** in the dashboard) continues the session that was closed
-last, for example one ended by mistake. If another session is active it is ended first, and running the command again
-switches back to it. Requests captured while the session was closed are not added to it, and its duration includes the
-closed time. An archived session cannot be reopened.
+**Reopening and switching.** Both continue an ended session that is not archived. Use `contextspy session reopen`
+(**Reopen session** in the dashboard) when no session is active, and `contextspy session switch <id-or-unique-prefix>`
+(**Switch to session**) to end the active one and continue another. Without an id, `reopen` takes the most recently
+ended session; if that one is archived it asks you for an id. Requests captured while a session was closed are not
+added to it, and its duration includes the closed time.
+
+The active session is shared by all agents, so a switch moves the traffic of every running one. Analysis is per
+session: a conversation that spans two sessions is analysed separately in each, and when you return to a session after
+much was added elsewhere, the next request may show as a new part of the conversation, not linked to the earlier ones.
 
 **Archiving.** `contextspy session archive <id-or-unique-prefix>` (add `--yes` to skip the prompt) works on an *ended*
 session; end it first (`contextspy session end`). It removes the raw request/response payloads and the stored text of the

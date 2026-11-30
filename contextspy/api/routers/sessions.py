@@ -33,6 +33,10 @@ class RenameSessionRequest(BaseModel):
     name: str
 
 
+class SwitchSessionRequest(BaseModel):
+    from_session_id: str
+
+
 def _get_ws() -> ConnectionManager:
     from contextspy.api.main import get_ws_manager
     return get_ws_manager()
@@ -63,11 +67,7 @@ def create_session(body: CreateSessionRequest):
 def list_sessions():
     with get_db() as db:
         sessions = crud.list_sessions(db)
-        reopenable = crud.get_reopenable_session(db)
-        return {
-            "sessions": [s.to_dict() for s in sessions],
-            "reopenable_session_id": reopenable.id if reopenable else None,
-        }
+        return {"sessions": [s.to_dict() for s in sessions]}
 
 
 @router.get("/sessions/{session_id}")
@@ -77,12 +77,7 @@ def get_session(session_id: str):
         if not session:
             raise HTTPException(status_code=404, detail="Session not found")
         stats = crud.get_stats(db, session_id)
-        reopenable = crud.get_reopenable_session(db)
-        return {
-            "session": session.to_dict(),
-            "stats": stats,
-            "reopenable_session_id": reopenable.id if reopenable else None,
-        }
+        return {"session": session.to_dict(), "stats": stats}
 
 
 @router.get("/sessions/{session_id}/lineage")
@@ -229,9 +224,8 @@ def end_session(session_id: str):
     return {"session": result}
 
 
-@router.post("/sessions/{session_id}/reopen")
-def reopen_session(session_id: str):
-    """Make the last closed session active again, ending the active one first."""
+def _resume(session_id: str, from_session_id: str | None) -> dict:
+    """Reopen (``from_session_id`` is None) or switch to an ended session, then broadcast."""
     warning = None
     ended = None
     try:
@@ -239,17 +233,22 @@ def reopen_session(session_id: str):
         with session_archive.excluding_archive(session_id):
             with get_db() as db:
                 crud.lock_sessions(db)
-                outcome = crud.reopen_session(db, session_id)
-                if outcome is None:
+                session = previous = None
+                if from_session_id is None:
+                    session = crud.reopen_session(db, session_id)
+                else:
+                    outcome = crud.switch_session(db, session_id, from_session_id)
+                    if outcome:
+                        session, previous = outcome
+                if session is None:
                     raise HTTPException(status_code=404, detail="Session not found")
-                session, previous = outcome
                 result = session.to_dict()
                 if previous:
                     ended = previous.to_dict()
-                    warning = f"Previous session '{previous.name}' was automatically ended."
+                    warning = f"Previous session '{previous.name}' was ended."
     except session_archive.ArchiveInProgress:
         raise HTTPException(status_code=409, detail="This session is being archived")
-    except crud.ReopenRefused as exc:
+    except crud.ResumeRefused as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     ws = _get_ws()
@@ -261,6 +260,18 @@ def reopen_session(session_id: str):
                 ws.loop,
             )
     return {"session": result, "warning": warning}
+
+
+@router.post("/sessions/{session_id}/reopen")
+def reopen_session(session_id: str):
+    """Make an ended session active again; refused while any session is active."""
+    return _resume(session_id, None)
+
+
+@router.post("/sessions/{session_id}/switch")
+def switch_session(session_id: str, body: SwitchSessionRequest):
+    """End the named active session and make an ended session active again."""
+    return _resume(session_id, body.from_session_id)
 
 
 @router.post("/sessions/{session_id}/archive")

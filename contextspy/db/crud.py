@@ -36,13 +36,13 @@ if TYPE_CHECKING:
 # Sessions
 # ---------------------------------------------------------------------------
 
-class ReopenRefused(ValueError):
-    """The session may not be reopened; the message says why."""
+class ResumeRefused(ValueError):
+    """The session may not be reopened or switched to; the message says why."""
 
 
 def lock_sessions(db: OrmSession) -> None:
     """Take SQLite's write lock before reading which session is active, so that concurrent
-    starts and reopens cannot leave two sessions active."""
+    starts, reopens and switches cannot leave two sessions active."""
     db.execute(text("UPDATE sessions SET is_active = is_active WHERE 0"))
 
 
@@ -75,51 +75,66 @@ def list_sessions(db: OrmSession) -> list[Session]:
 
 
 def end_session(db: OrmSession, session_id: str) -> Session | None:
+    """End the session. An already ended one is returned unchanged, keeping its ``ended_at``."""
     session = db.get(Session, session_id)
-    if session:
+    if session and session.is_active:
         session.ended_at = datetime.now(timezone.utc)
         session.is_active = 0
         db.flush()
     return session
 
 
-def _last_closed_session(db: OrmSession) -> Session | None:
-    return db.execute(
-        select(Session)
-        .where(Session.is_active == 0, Session.ended_at.isnot(None))
-        .order_by(Session.ended_at.desc())
-        .limit(1)
-    ).scalars().first()
-
-
-def get_reopenable_session(db: OrmSession) -> Session | None:
-    """The only session that may be reopened: the last closed one, unless it is archived."""
-    session = _last_closed_session(db)
-    return None if session is None or session.archived_at else session
-
-
-def reopen_session(db: OrmSession, session_id: str) -> tuple[Session, Session | None] | None:
-    """Make the last closed session active again, ending the active session if there is one.
-
-    Returns ``(reopened, ended)``, or ``None`` for an unknown id. Raises ``ReopenRefused``
-    before changing anything. Call ``lock_sessions`` first.
-    """
+def _resume_target(db: OrmSession, session_id: str) -> Session | None:
+    """The session to be made active again, or ``None`` for an unknown id."""
     session = db.get(Session, session_id)
     if session is None:
         return None
     if session.is_active:
-        raise ReopenRefused("This session is already active")
+        raise ResumeRefused("This session is already active")
     if session.archived_at:
-        raise ReopenRefused("An archived session cannot be reopened")
-    last = _last_closed_session(db)
-    if last is None or last.id != session.id:
-        raise ReopenRefused("Only the last closed session can be reopened")
-    active = get_active_session(db)
-    if active:
-        end_session(db, active.id)
+        raise ResumeRefused("An archived session cannot be resumed")
+    return session
+
+
+def _activate(db: OrmSession, session: Session) -> None:
     session.ended_at = None
     session.is_active = 1
     db.flush()
+
+
+def reopen_session(db: OrmSession, session_id: str) -> Session | None:
+    """Make an ended session active again while no session is active.
+
+    Returns ``None`` for an unknown id. Raises ``ResumeRefused`` before changing anything.
+    Call ``lock_sessions`` first.
+    """
+    session = _resume_target(db, session_id)
+    if session is None:
+        return None
+    active = get_active_session(db)
+    if active:
+        raise ResumeRefused(f"Session '{active.name}' is active. Switch to this session instead.")
+    _activate(db, session)
+    return session
+
+
+def switch_session(db: OrmSession, session_id: str, from_session_id: str) -> tuple[Session, Session] | None:
+    """End the active session ``from_session_id`` and make an ended session active again.
+
+    Naming the session to end keeps a stale caller from ending a different one.
+    Returns ``(resumed, ended)``, or ``None`` for an unknown ``session_id``. Raises
+    ``ResumeRefused`` before changing anything. Call ``lock_sessions`` first.
+    """
+    session = _resume_target(db, session_id)
+    if session is None:
+        return None
+    active = get_active_session(db)
+    if active is None:
+        raise ResumeRefused("No session is active. Reopen this session instead.")
+    if active.id != from_session_id:
+        raise ResumeRefused(f"The active session has changed: it is now '{active.name}'")
+    end_session(db, active.id)
+    _activate(db, session)
     return session, active
 
 

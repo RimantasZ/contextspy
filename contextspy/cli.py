@@ -26,6 +26,7 @@ from typing import Callable, Optional
 import httpx
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 
@@ -625,30 +626,91 @@ def session_end() -> None:
         raise typer.Exit(1)
 
 
-@session_app.command("reopen")
-def session_reopen() -> None:
-    """Reopen the last closed session (ends any current session)."""
-    port = _web_port()
+def _fetch_sessions(port: int) -> list[dict]:
     try:
-        listing = httpx.get(_api(port, "/sessions"), timeout=5).json()
-        target = listing.get("reopenable_session_id")
-        if not target:
-            console.print("[yellow]Nothing to reopen: there is no closed session, or the last closed one is archived.[/yellow]")
-            return
-        response = httpx.post(_api(port, f"/sessions/{target}/reopen"), timeout=5)
-        if response.status_code == 409:
-            console.print(f"[red]Reopen failed:[/red] {response.json().get('detail', response.text)}")
+        return httpx.get(_api(port, "/sessions"), timeout=10).json().get("sessions", [])
+    except Exception as exc:
+        console.print(f"[red]Error: {exc}. Is contextspy running?[/red]")
+        raise typer.Exit(1)
+
+
+def _match_session(sessions: list[dict], ref: str) -> dict:
+    """The one session whose id is, or starts with, ``ref``; exits when there is none or several."""
+    matches = [s for s in sessions if s["id"] == ref or s["id"].startswith(ref)]
+    if len(matches) != 1:
+        console.print(
+            f"[red]{'No session' if not matches else 'More than one session'} matches '{escape(ref)}'.[/red]"
+        )
+        raise typer.Exit(1)
+    return matches[0]
+
+
+def _post_resume(port: int, session_id: str, action: str, **kwargs) -> dict:
+    try:
+        response = httpx.post(_api(port, f"/sessions/{session_id}/{action}"), timeout=5, **kwargs)
+        if response.status_code in (404, 409):
+            console.print(f"[red]{action.title()} failed:[/red] {escape(str(response.json().get('detail')))}")
             raise typer.Exit(1)
         response.raise_for_status()
-        data = response.json()
+        return response.json()
     except typer.Exit:
         raise
     except Exception as exc:
         console.print(f"[red]Error: {exc}. Is contextspy running?[/red]")
         raise typer.Exit(1)
+
+
+@session_app.command("reopen")
+def session_reopen(
+    session: Optional[str] = typer.Argument(
+        None, help="Session id or a unique id prefix; the most recently ended session if omitted"
+    ),
+) -> None:
+    """Reopen an ended session while no session is active."""
+    port = _web_port()
+    sessions = _fetch_sessions(port)
+    target = _match_session(sessions, session) if session else None
+    active = next((s for s in sessions if s["is_active"]), None)
+    if active:
+        hint = target["id"][:8] if target else "<id>"
+        console.print(f"[red]Session '{escape(active['name'])}' is active.[/red]")
+        console.print(f"Use `contextspy session switch {hint}`, or end it first.", markup=False)
+        raise typer.Exit(1)
+    if target is None:
+        ended = [s for s in sessions if s.get("ended_at")]
+        if not ended:
+            console.print("[yellow]Nothing to reopen: there is no ended session.[/yellow]")
+            return
+        target = max(ended, key=lambda s: s["ended_at"])
+        if target.get("status") == "archived":
+            console.print(f"[red]The most recently ended session, '{escape(target['name'])}', is archived.[/red]")
+            console.print("Give the id of another one (see `contextspy session list`).")
+            raise typer.Exit(1)
+    data = _post_resume(port, target["id"], "reopen")
+    console.print(
+        f"[green]Session reopened:[/green] {escape(data['session']['name'])} ({data['session']['id'][:8]}…)"
+    )
+
+
+@session_app.command("switch")
+def session_switch(
+    session: str = typer.Argument(..., help="Session id or a unique id prefix (see `contextspy session list`)"),
+) -> None:
+    """End the active session and continue an ended one."""
+    port = _web_port()
+    sessions = _fetch_sessions(port)
+    target = _match_session(sessions, session)
+    active = next((s for s in sessions if s["is_active"]), None)
+    if not active:
+        console.print("[red]No session is active.[/red]")
+        console.print(f"Use `contextspy session reopen {target['id'][:8]}` instead.", markup=False)
+        raise typer.Exit(1)
+    data = _post_resume(port, target["id"], "switch", json={"from_session_id": active["id"]})
     if data.get("warning"):
-        console.print(f"[yellow]{data['warning']}[/yellow]")
-    console.print(f"[green]Session reopened:[/green] {data['session']['name']} ({data['session']['id'][:8]}…)")
+        console.print(f"[yellow]{escape(data['warning'])}[/yellow]")
+    console.print(
+        f"[green]Switched to session:[/green] {escape(data['session']['name'])} ({data['session']['id'][:8]}…)"
+    )
 
 
 @session_app.command("archive")
@@ -663,18 +725,7 @@ def session_archive_cmd(
     later, do not archive it: a continuation whose predecessor was archived is recorded with partial context.
     """
     port = _web_port()
-    try:
-        sessions = httpx.get(_api(port, "/sessions"), timeout=10).json().get("sessions", [])
-    except Exception as exc:
-        console.print(f"[red]Error: {exc}. Is contextspy running?[/red]")
-        raise typer.Exit(1)
-    matches = [s for s in sessions if s["id"] == session or s["id"].startswith(session)]
-    if len(matches) != 1:
-        console.print(
-            f"[red]{'No session' if not matches else 'More than one session'} matches '{session}'.[/red]"
-        )
-        raise typer.Exit(1)
-    target = matches[0]
+    target = _match_session(_fetch_sessions(port), session)
     if target.get("status") == "active" or target.get("is_active"):
         console.print("[red]This session is still active. End it first (`contextspy session end`).[/red]")
         raise typer.Exit(1)
@@ -798,7 +849,8 @@ def help_cmd() -> None:
         ("resume", "Resume capture after a pause"),
         ("session start", "Start a named session"),
         ("session end", "End the current active session"),
-        ("session reopen", "Reopen the last closed session"),
+        ("session reopen [id]", "Reopen an ended session (none active)"),
+        ("session switch <id>", "End the active session and continue another"),
         ("session list", "List all sessions"),
     ]
     table = Table(show_header=True, header_style="bold")

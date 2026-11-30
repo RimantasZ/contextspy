@@ -1,6 +1,6 @@
 # Separate "Reopen" and "Switch" for sessions (issue #54)
 
-Status: **draft 2026-11-29, for review. Nothing implemented.**
+Status: **implemented 2026-11-30, uncommitted, not released**. See *Implementation status* at the end.
 
 Issue [#54](https://github.com/RimantasZ/contextspy/issues/54), *feat: ability to resume and switch sessions*.
 Follows `archive/106-reopen-last-session.md` (issue #106), released in v0.6.4.
@@ -39,7 +39,7 @@ session.
 
 ## Side effects to accept and document
 
-From reading the code, not from running a switch. Starting a new session in the middle of a
+From reading the code; the A → B → A case was also run (below). Starting a new session in the middle of a
 conversation already splits it; what is new is that a session can have holes, and can be resumed
 long after later ones.
 
@@ -47,8 +47,11 @@ long after later ones.
   in another session. It can appear as a new conversation that starts large.
 - An explicit provider predecessor id keeps the link across sessions, marked external. Deleting the
   other session with its requests leaves it unresolved.
-- After A → B → A, A's next request is compared with A's last one. What was added during B probably
-  appears as one jump, or as a separate conversation if the context changed a lot.
+- After A → B → A, A's next request links to A's last one only while what was added during B is small
+  next to the shared history; the difference then shows as one jump. Otherwise it is marked ambiguous
+  and starts a new lineage fragment. Run with synthetic full-history requests of equal-sized turns:
+  with 20 turns in A, linked after 1, 2 or 5 turns in B, not after 10 or more; with only 2 turns in A,
+  not linked even after 1. How fragments group into conversations was not checked.
 - Hot spots, carried tokens and first-seen cover only the session's own requests.
 - The active session is global, so a switch moves the traffic of every running agent.
 - Session time spans overlap. Lists ordered by start time can show the active session far down.
@@ -132,9 +135,24 @@ The timeline fix from #106 (gap rows bounded by session starts only) already cov
 Moving requests between sessions, merging sessions, linking lineage across sessions, tracking several
 active intervals per session, a session per agent, request pinning (left for later by the issue).
 
-## Decisions to confirm
+## Implementation status (2026-11-30)
 
-| # | Proposed |
+Implemented as described under *Work items*. `pytest` (837), `npm run check` (241 Vitest tests,
+typecheck, lint, knip, build) pass.
+
+Checked against a live server on a throwaway database with made-up sessions, **not** a copy of a real
+one: the dashboard flows in headless Chrome (switch, cancel, stale dialog, reopen) and the CLI.
+No agent traffic was captured, so no request was in flight during a switch.
+
+Differences from the plan:
+- Sessions list rows say **Reopen** / **Switch**; the full labels did not fit the table.
+- No new test for a request started before a switch and saved after it: `proxy/addon.py` was not
+  changed.
+- The archive race test covers both operations by injecting one at the lock, not with threads.
+
+## Decisions (accepted with "implement the plan", 2026-11-29)
+
+| # | Decision |
 |---|----------|
 | Q1 | Two actions; both accept any ended, not archived session. |
 | Q2 | Switch asks for confirmation in the dashboard, not in the CLI. |

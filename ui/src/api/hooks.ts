@@ -129,16 +129,31 @@ export function useEndSession() {
   })
 }
 
-/** Reopens the last closed session; the server ends the active one first. */
-export function useReopenSession() {
+/** Everything that shows which session is active. Also run on failure: a refusal means the view was stale. */
+function useRefreshAfterResume() {
   const qc = useQueryClient()
+  return () => {
+    for (const key of ['sessions', 'session', 'stats', 'lineage', 'session-conversations']) {
+      qc.invalidateQueries({ queryKey: [key] })
+    }
+  }
+}
+
+/** Reopens an ended session; the server refuses while any session is active. */
+export function useReopenSession() {
+  const refresh = useRefreshAfterResume()
   return useMutation({
     mutationFn: (id: string) => sessionsApi.reopen(id),
-    onSuccess: () => {
-      for (const key of ['sessions', 'session', 'stats', 'lineage', 'session-conversations']) {
-        qc.invalidateQueries({ queryKey: [key] })
-      }
-    },
+    onSettled: refresh,
+  })
+}
+
+/** Ends the active session `fromId` and continues the ended session `id`. */
+export function useSwitchSession() {
+  const refresh = useRefreshAfterResume()
+  return useMutation({
+    mutationFn: ({ id, fromId }: { id: string; fromId: string }) => sessionsApi.switch(id, fromId),
+    onSettled: refresh,
   })
 }
 

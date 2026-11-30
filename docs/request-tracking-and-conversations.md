@@ -39,6 +39,13 @@ Session membership is fixed when an invocation starts, even if its response arri
 session ends. Session request numbers are assigned when rows are saved. Neither membership nor
 adjacent numbers establish a conversation or a parent.
 
+An ended session can be continued, by reopening it or switching to it, so one session can have
+periods in which its agents' requests were recorded elsewhere or not at all. Inferred links are
+only made between requests of the same session. If an agent's conversation went on in the meantime,
+the first request back is linked to the earlier ones only when enough of its context is still
+accounted for by them; otherwise it starts a new lineage segment, even though the chat itself was
+never interrupted. An explicit provider predecessor link is kept across sessions.
+
 For a provider-managed request that names a previous response, ContextSpy can expand the visible
 canonical input from that **explicit** predecessor's input and output plus the current input.
 An inferred display-lineage link never authorizes reconstruction of missing provider state.

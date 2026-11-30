@@ -68,3 +68,13 @@ export function formatDateTimeFull(timestamp: string): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
+
+/** The server's reason from a failed API call (`API error 409: {"detail": "..."}`), else the error text. */
+export function apiErrorDetail(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  try {
+    const { detail } = JSON.parse(message.slice(message.indexOf('{'))) as { detail?: unknown }
+    if (typeof detail === 'string') return detail
+  } catch { /* not a JSON error body */ }
+  return message
+}
