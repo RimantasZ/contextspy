@@ -1,9 +1,9 @@
 # Separate "Reopen" and "Switch" for sessions (issue #54)
 
-Status: **implemented 2026-11-30, uncommitted, not released**. See *Implementation status* at the end.
+Status: **implemented 2026-11-30, committed (`1a55390`), not released**. See *Implementation status* at the end.
 
 Issue [#54](https://github.com/RimantasZ/contextspy/issues/54), *feat: ability to resume and switch sessions*.
-Follows `archive/106-reopen-last-session.md` (issue #106), released in v0.6.4.
+Follows `106-reopen-last-session.md` (issue #106), released in v0.6.4.
 
 The issue allows either separate stopped/closed states or reopening any session. This plan takes the
 second: no new state.
@@ -149,6 +149,9 @@ Differences from the plan:
 - No new test for a request started before a switch and saved after it: `proxy/addon.py` was not
   changed.
 - The archive race test covers both operations by injecting one at the lock, not with threads.
+
+Also added, beyond the work items: a paragraph in `docs/request-tracking-and-conversations.md` on
+lineage breaks after returning to a session.
 
 ## Decisions (accepted with "implement the plan", 2026-11-29)
 
