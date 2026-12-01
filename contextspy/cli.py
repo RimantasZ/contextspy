@@ -140,17 +140,41 @@ def _inject_node_cert(env: dict[str, str], cert: pathlib.Path) -> None:
 
 
 def _inject_go_cert(env: dict[str, str], cert: pathlib.Path) -> None:
+    # SSL_CERT_FILE replaces the trusted CAs, so it needs the combined bundle.
+    from contextspy.proxy.ca_bundle import write_ca_bundle
+
     if cert.exists():
-        env["SSL_CERT_FILE"] = cert.as_posix()
+        env["SSL_CERT_FILE"] = write_ca_bundle(cert, environ=env).as_posix()
 
 
 def _inject_python_cert(env: dict[str, str], cert: pathlib.Path) -> None:
     # SSL_CERT_FILE: Python ssl module + Go; REQUESTS_CA_BUNDLE: requests library.
     # httpx uses certifi and ignores both — see `contextspy setup-python` for httpx/openai-sdk.
+    # Both replace the trusted CAs, so they need the combined bundle.
+    from contextspy.proxy.ca_bundle import write_ca_bundle
+
     if cert.exists():
-        cert_posix = cert.as_posix()
-        env["SSL_CERT_FILE"] = cert_posix
-        env["REQUESTS_CA_BUNDLE"] = cert_posix
+        bundle = write_ca_bundle(cert, environ=env).as_posix()
+        env["SSL_CERT_FILE"] = bundle
+        env["REQUESTS_CA_BUNDLE"] = bundle
+
+
+def _setup_bundle_path() -> pathlib.Path:
+    """Bundle path for the ``setup-*`` instructions, (re)building it if possible."""
+    from contextspy.proxy.ca_bundle import ca_bundle_path, write_ca_bundle
+
+    cert = _cert_path()
+    if not cert.exists():
+        console.print(
+            "[yellow]CA cert not found, so the CA bundle named below does not exist yet. "
+            "Run [bold]contextspy install-cert[/bold], then this command again.[/yellow]\n"
+        )
+        return ca_bundle_path()
+    try:
+        return write_ca_bundle(cert)
+    except OSError as exc:
+        console.print(f"[red]Could not write the CA bundle:[/red] {escape(str(exc))}")
+        raise typer.Exit(1)
 
 
 # Registry: tool name → injectors applied on top of base proxy env.
@@ -227,6 +251,14 @@ def start(
             console.print(f"[green]CA cert installed.[/green]")
         else:
             console.print(f"[yellow]CA cert not installed:[/yellow] {msg2}")
+
+    # The dashboard's setup instructions name this file. Not needed by the proxy itself.
+    from contextspy.proxy.ca_bundle import ensure_ca_bundle
+
+    try:
+        ensure_ca_bundle(_cert_path())
+    except OSError as exc:
+        console.print(f"[yellow]CA bundle not written:[/yellow] {escape(str(exc))}")
 
     url = f"http://{settings.web.bind_addr}:{settings.web.port}"
     console.print(f"[bold green]ContextSpy[/bold green] starting at {url}")
@@ -519,8 +551,12 @@ def run_cmd(
 
     env = _base_proxy_env(port)
     injectors = _TOOL_INJECTORS.get(tool, [])
-    for inject in injectors:
-        inject(env, cert)
+    try:
+        for inject in injectors:
+            inject(env, cert)
+    except OSError as exc:
+        console.print(f"[red]Error:[/red] could not write the CA bundle: {escape(str(exc))}")
+        raise typer.Exit(1)
 
     if injectors and not cert.exists():
         console.print(
@@ -1547,19 +1583,21 @@ def setup_opencode() -> None:
     port = settings.proxy.port
     cert_path = pathlib.Path.home() / ".mitmproxy" / "mitmproxy-ca-cert.pem"
 
+    bundle_path = _setup_bundle_path()
+
     console.print("\n[bold cyan]opencode — proxy setup[/bold cyan]\n")
     console.print(
         "Run the following in the terminal where you launch [bold]opencode[/bold]:\n"
     )
     console.print("[bold yellow]PowerShell:[/bold yellow]")
     console.print(f'  $env:HTTPS_PROXY = "http://127.0.0.1:{port}"')
-    console.print(f'  $env:SSL_CERT_FILE = "{cert_path}"')
+    console.print(f'  $env:SSL_CERT_FILE = "{bundle_path}"')
     console.print(f'  $env:NODE_EXTRA_CA_CERTS = "{cert_path}"')
     console.print('  $env:NO_PROXY = "github.com,localhost,127.0.0.1,::1"')
     console.print()
     console.print("[bold yellow]Bash / Zsh:[/bold yellow]")
     console.print(f"  export HTTPS_PROXY=http://127.0.0.1:{port}")
-    console.print(f'  export SSL_CERT_FILE="{cert_path}"')
+    console.print(f'  export SSL_CERT_FILE="{bundle_path}"')
     console.print(f'  export NODE_EXTRA_CA_CERTS="{cert_path}"')
     console.print('  export NO_PROXY="github.com,localhost,127.0.0.1,::1"')
     console.print('  export no_proxy="github.com,localhost,127.0.0.1,::1"')
@@ -1697,15 +1735,20 @@ def setup_python() -> None:
     console.print(
         "These help if your code uses [bold]requests[/bold] or [bold]urllib[/bold] (not httpx):\n"
     )
+    bundle_path = _setup_bundle_path()
+    console.print(
+        "[dim]These variables replace the trusted CAs, so they point at a bundle of the usual "
+        "CAs plus the mitmproxy CA. Run this command again to rebuild it.[/dim]\n"
+    )
     console.print("[bold]PowerShell:[/bold]")
     console.print(f'  $env:HTTPS_PROXY = "http://127.0.0.1:{port}"')
-    console.print(f'  $env:REQUESTS_CA_BUNDLE = "{cert_path}"')
-    console.print(f'  $env:SSL_CERT_FILE = "{cert_path}"')
+    console.print(f'  $env:REQUESTS_CA_BUNDLE = "{bundle_path}"')
+    console.print(f'  $env:SSL_CERT_FILE = "{bundle_path}"')
     console.print()
     console.print("[bold]Bash / Zsh:[/bold]")
     console.print(f"  export HTTPS_PROXY=http://127.0.0.1:{port}")
-    console.print(f'  export REQUESTS_CA_BUNDLE="{cert_path}"')
-    console.print(f'  export SSL_CERT_FILE="{cert_path}"')
+    console.print(f'  export REQUESTS_CA_BUNDLE="{bundle_path}"')
+    console.print(f'  export SSL_CERT_FILE="{bundle_path}"')
     console.print()
 
 

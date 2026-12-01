@@ -23,6 +23,7 @@ classifiers = [
 ]
 dependencies = [
     "mitmproxy>=10.0",
+    "certifi",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.29",
     "sqlalchemy>=2.0",

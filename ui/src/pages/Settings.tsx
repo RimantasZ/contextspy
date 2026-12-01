@@ -66,6 +66,10 @@ function ProxyTab() {
 }
 
 const CERT_PATH = '~/.mitmproxy/mitmproxy-ca-cert.pem';
+// SSL_CERT_FILE replaces the trusted CAs, so it needs the combined bundle that
+// `contextspy start` writes. Shells do not expand a quoted `~`.
+const BUNDLE_PATH_POWERSHELL = '$env:USERPROFILE\\.contextspy\\ca-bundle.pem';
+const BUNDLE_PATH_SH = '$HOME/.contextspy/ca-bundle.pem';
 
 type SetupStep = { text: string; code?: string[] };
 
@@ -135,13 +139,13 @@ function AgentSetupTab() {
           code: [
             '# PowerShell',
             `$env:HTTPS_PROXY = "http://127.0.0.1:${port}"`,
-            `$env:SSL_CERT_FILE = "${CERT_PATH}"`,
+            `$env:SSL_CERT_FILE = "${BUNDLE_PATH_POWERSHELL}"`,
             `$env:NODE_EXTRA_CA_CERTS = "${CERT_PATH}"`,
             '$env:NO_PROXY = "github.com,localhost,127.0.0.1,::1"',
             '',
             '# Bash / Zsh',
             `export HTTPS_PROXY=http://127.0.0.1:${port}`,
-            `export SSL_CERT_FILE="${CERT_PATH}"`,
+            `export SSL_CERT_FILE="${BUNDLE_PATH_SH}"`,
             `export NODE_EXTRA_CA_CERTS="${CERT_PATH}"`,
             'export NO_PROXY="github.com,localhost,127.0.0.1,::1"',
             'export no_proxy="github.com,localhost,127.0.0.1,::1"',

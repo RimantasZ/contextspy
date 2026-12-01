@@ -53,9 +53,9 @@ verified yet. If you get one working, please open an issue or PR so it can be ad
       <td rowspan="2">macOS<br>Windows</td>
       <td rowspan="2">
         Cloud mode — <code>contextspy setup-opencode</code> or <code>contextspy run opencode .</code>.<br><br>
-        opencode needs <strong>both</strong> <code>SSL_CERT_FILE</code> (Go TLS stack) and
-        <code>NODE_EXTRA_CA_CERTS</code> (Node components) pointing at
-        <code>~/.mitmproxy/mitmproxy-ca-cert.pem</code>.<br><br>
+        opencode needs <strong>both</strong> <code>SSL_CERT_FILE</code> (Go TLS stack), pointing at
+        <code>~/.contextspy/ca-bundle.pem</code>, and <code>NODE_EXTRA_CA_CERTS</code> (Node components),
+        pointing at <code>~/.mitmproxy/mitmproxy-ca-cert.pem</code>.<br><br>
         Alternatively set <code>{"proxy": "http://127.0.0.1:8888"}</code> in
         <code>~/.config/opencode/config.json</code>.<br><br>
         The <code>opencode.ai</code> zen gateway is detected as its own provider; requests are parsed by

@@ -1,5 +1,15 @@
 # What's New
 
+## Unreleased
+
+- **Only LLM API traffic is decrypted** in cloud mode. Other connections (MCP servers, telemetry,
+  downloads) pass through unchanged, and their streamed responses are no longer held back
+  ([#90](https://github.com/RimantasZ/contextspy/issues/90)).
+- **If you exported `SSL_CERT_FILE` or `REQUESTS_CA_BUNDLE` yourself** (for example in a shell
+  profile), change it to `~/.contextspy/ca-bundle.pem`; with the mitmproxy certificate alone,
+  other HTTPS sites now fail to verify. `contextspy run` does this for you
+  ([#107](https://github.com/RimantasZ/contextspy/issues/107)).
+
 ## 0.6.5
 
 - **Reopen and switch sessions** ([#54](https://github.com/RimantasZ/contextspy/issues/54)). Any ended session that is

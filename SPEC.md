@@ -209,6 +209,14 @@ class ContextSpyAddon:
 
 #### mitmproxy Runner (`proxy/runner.py`)
 
+- The forward proxy sets `allow_hosts` (`intercepted_host_patterns`): only the provider hosts and
+  their subdomains, the Ollama port and `extra_hosts` are decrypted. Other CONNECT tunnels pass
+  through as raw TCP, with no addon hooks. Reverse listeners get no `allow_hosts`. mitmproxy options
+  are process-global, so `POST /api/proxy/start` is refused while reverse listeners run.
+- SSE that is not captured (other hosts, or capture paused) is streamed, not buffered.
+- `proxy/ca_bundle.py` writes `~/.contextspy/ca-bundle.pem` (certifi, system default CAs, any
+  bundle named by `SSL_CERT_FILE`/`REQUESTS_CA_BUNDLE`, mitmproxy CA) for clients whose CA variable
+  replaces the trust list. `NODE_EXTRA_CA_CERTS` stays on the mitmproxy CA alone.
 - `DumpMaster` is constructed **inside** the proxy thread after `asyncio.new_event_loop()` is set, with `loop=loop` passed explicitly to avoid `RuntimeError: no running event loop`.
 - The `ErrorCheck` addon (which calls `sys.exit(1)` on port-bind failure) is removed from the addon chain after construction to prevent it from killing the uvicorn process.
 - A `_BindWatcher` logging handler watches the mitmproxy logger for `"listening at"` / `"failed to listen"` messages and sets a `_bound` flag accordingly.
@@ -794,7 +802,7 @@ Stats response shape (shared by overview and per-session):
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/api/proxy/status` | `{ "running": bool, "port": int, "cert_installed": bool, "paused": bool }` |
-| `POST` | `/api/proxy/start` | Start the proxy (no-op if already running). |
+| `POST` | `/api/proxy/start` | Start the proxy (no-op if already running). `409` in local mode. |
 | `POST` | `/api/proxy/stop` | Stop the proxy. |
 | `POST` | `/api/proxy/pause` | Pause capture: LLM requests are forwarded but ignored (logged to console). Returns `{ "paused": true }`. Held in memory only (`contextspy/proxy/capture_state.py`). |
 | `POST` | `/api/proxy/resume` | Resume capture. Returns `{ "paused": false }`. |
@@ -1025,7 +1033,7 @@ contextspy setup-copilot
     needed to route GitHub Copilot traffic through the proxy.
 
 contextspy setup-opencode
-    Print env-var commands to route opencode through the proxy.
+    Print env-var commands to route opencode through the proxy (rebuilds the CA bundle).
 
 contextspy setup-codex
     Print env-var commands for Codex CLI. Documents native capture of the
@@ -1034,7 +1042,8 @@ contextspy setup-codex
 contextspy setup-python
     Print httpx/OpenAI-SDK cert setup instructions, including the fix for
     SDKs that verify against certifi's bundled CA store directly and so
-    ignore SSL_CERT_FILE/REQUESTS_CA_BUNDLE.
+    ignore SSL_CERT_FILE/REQUESTS_CA_BUNDLE. Rebuilds the CA bundle those two
+    variables point at.
 
 contextspy inject-cert
     Append the mitmproxy CA cert into certifi's bundled CA store (the
@@ -1360,8 +1369,9 @@ raw_body_days = 0
 block_content_days = 0
 
 [intercepted_hosts]
-# Reserved setting. It is parsed into Settings.extra_hosts but is not yet
-# consulted by provider detection or PAC generation.
+# Hosts to decrypt in addition to the built-in list (host names only: an entry with
+# a port or URL never matches). They are not yet recorded: provider detection and
+# PAC generation do not consult this setting (#94).
 extra_hosts = []
 
 # Each [[reverse_targets]] block defines one local LLM server to intercept
@@ -1377,7 +1387,7 @@ The `config.py` module loads this file and exposes a `Settings` object. `context
 its `--proxy-port` and `--web-port` values after loading the file (their defaults are `8888` and
 `5173`); `start-local` applies `--web-port` and reads listener/upstream ports from
 `[[reverse_targets]]`. Bind addresses, storage, retention, and reverse-target definitions remain
-configuration-file values. `extra_hosts` is currently reserved and does not extend capture.
+configuration-file values. `extra_hosts` extends interception but not capture.
 
 > **Windows note:** When writing the config file, `db_path` backslashes are converted to forward slashes before serialisation. Raw Windows paths (e.g. `C:\Users\...`) would cause `TOMLDecodeError` because TOML interprets `\U` and `\u` as Unicode escapes in double-quoted strings.
 
@@ -1394,7 +1404,8 @@ When `contextspy start` is called:
 2. Initialise the SQLite schema/additive columns and check for pending data migrations. If any are
    pending, print an error pointing at `db-upgrade`/`reset-db` and exit before starting services.
 3. Validate or generate the mitmproxy CA. A newly generated CA triggers one automatic trust-store
-   installation attempt; an existing valid CA is reused without reinstalling it.
+   installation attempt; an existing valid CA is reused without reinstalling it. Write the CA
+   bundle if it is missing or lacks this CA; a failure only warns.
 4. Create the FastAPI application and start Uvicorn on the configured web bind address/port. Unless
    `--no-browser` is set, schedule the dashboard to open after a short delay.
 5. During the FastAPI lifespan startup, initialise the DB again, run the startup vacuum (a no-op unless `[retention]` is set),

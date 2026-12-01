@@ -9,6 +9,23 @@ request, logs and analyses it, then re-encrypts and forwards it to the provider.
 Traffic to any other host (MCP servers, telemetry, downloads) is tunnelled through
 unchanged: it is not decrypted, delayed or recorded.
 
+## Certificate variables
+
+Clients see ContextSpy's (mitmproxy) certificate for LLM API hosts and the real certificate
+for every other host, so they must trust both.
+
+- `NODE_EXTRA_CA_CERTS` **adds** to the trusted CAs: point it at
+  `~/.mitmproxy/mitmproxy-ca-cert.pem`.
+- `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE` **replace** the trusted CAs: point them at
+  `~/.contextspy/ca-bundle.pem`, never at the mitmproxy certificate alone.
+
+The bundle holds the usual public CAs, your system's default CA file, any bundle those two
+variables already named, and the mitmproxy CA. `contextspy run` and the `setup-python` and
+`setup-opencode` commands rebuild it; `contextspy start` creates it if it is missing or the
+mitmproxy CA changed. Re-run a `setup-*` command to pick up CA updates. A corporate CA that
+is only in the macOS keychain is not included: add it to a file named by `SSL_CERT_FILE`
+before running the command.
+
 ![](_static/cloud-proxy.svg)
 
 ---
@@ -128,17 +145,18 @@ Thinking *tokens* are captured either way — see the
 ```bash
 # macOS / Linux
 export HTTPS_PROXY=http://127.0.0.1:8888
-export SSL_CERT_FILE=~/.mitmproxy/mitmproxy-ca-cert.pem
+export SSL_CERT_FILE=~/.contextspy/ca-bundle.pem
 export NODE_EXTRA_CA_CERTS=~/.mitmproxy/mitmproxy-ca-cert.pem
 
 # PowerShell
 $env:HTTPS_PROXY = "http://127.0.0.1:8888"
-$env:SSL_CERT_FILE = "$env:USERPROFILE\.mitmproxy\mitmproxy-ca-cert.pem"
+$env:SSL_CERT_FILE = "$env:USERPROFILE\.contextspy\ca-bundle.pem"
 $env:NODE_EXTRA_CA_CERTS = "$env:USERPROFILE\.mitmproxy\mitmproxy-ca-cert.pem"
 ```
 
 > opencode uses both the Go TLS stack (`SSL_CERT_FILE`) and Node.js components
-> (`NODE_EXTRA_CA_CERTS`), so both variables are needed.
+> (`NODE_EXTRA_CA_CERTS`), so both variables are needed. They name different files:
+> see [Certificate variables](#certificate-variables).
 
 ```bash
 contextspy setup-opencode

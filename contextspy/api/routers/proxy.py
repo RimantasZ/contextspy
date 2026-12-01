@@ -13,7 +13,7 @@
 # limitations under the License.
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
 from contextspy.proxy import capture_state, runner
@@ -41,6 +41,10 @@ def proxy_status():
 def proxy_start():
     if runner.is_running():
         return {"status": "already_running"}
+    if runner.local_proxies_running():
+        # mitmproxy options are process-global: a forward proxy's allow_hosts would
+        # also apply to the reverse listeners and tunnel their traffic unrecorded.
+        raise HTTPException(409, "The forward proxy cannot be started in local mode.")
     import contextspy.api.main as _main
     settings = getattr(_main, "_cached_settings", None)
     if settings is None:

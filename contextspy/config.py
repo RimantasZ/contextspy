@@ -140,7 +140,8 @@ raw_body_days = {self.retention.raw_body_days}
 block_content_days = {self.retention.block_content_days}
 
 [intercepted_hosts]
-# Add extra hosts if needed (besides the built-in list)
+# Host names to decrypt besides the built-in list. They are not recorded yet, so
+# there is normally no reason to add any.
 extra_hosts = []
 
 # Uncomment and edit to enable local reverse-proxy mode.

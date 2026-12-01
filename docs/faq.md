@@ -116,7 +116,7 @@ Then update `HTTPS_PROXY` to match the new port.
 
 ### Can I use ContextSpy without admin/sudo access?
 
-Yes, for the proxy itself. The only step that requires elevated privileges is installing the CA certificate into the system trust store. If you can't do that, you may be able to trust the cert at the application level instead — for example, via `NODE_EXTRA_CA_CERTS` for Node.js tools, or `SSL_CERT_FILE` for Go tools like opencode. Some agents also have their own `verify=false` or `strictSSL: false` settings that skip verification entirely (less secure, but works for local profiling).
+Yes, for the proxy itself. The only step that requires elevated privileges is installing the CA certificate into the system trust store. If you can't do that, you may be able to trust the cert at the application level instead — for example, via `NODE_EXTRA_CA_CERTS` for Node.js tools, or `SSL_CERT_FILE` for Go tools like opencode (point that one at `~/.contextspy/ca-bundle.pem`; see [Certificate variables](cloud-mode.md#certificate-variables)). Some agents also have their own `verify=false` or `strictSSL: false` settings that skip verification entirely (less secure, but works for local profiling).
 
 ---
 
