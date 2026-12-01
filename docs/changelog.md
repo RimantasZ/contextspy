@@ -1,6 +1,6 @@
 # What's New
 
-## Unreleased
+## 0.7.0
 
 - **Only LLM API traffic is decrypted** in cloud mode. Other connections (MCP servers, telemetry,
   downloads) pass through unchanged, and their streamed responses are no longer held back
