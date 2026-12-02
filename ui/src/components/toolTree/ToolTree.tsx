@@ -113,10 +113,15 @@ function RowContent({ item, selected }: { item: RowItem; selected: boolean }) {
       <span className="w-16 shrink-0 text-right text-xs tabular-nums text-[var(--text-muted)]" title={row.size_tokens == null ? undefined : `${fmt(row.size_tokens)} tokens each`}>
         {row.size_tokens == null ? '' : fmt(row.size_tokens)}
       </span>
-      <span className="w-20 shrink-0 text-right tabular-nums font-semibold" title={`${fmt(row.total_tokens)} tokens in total`}>{fmt(row.total_tokens)}</span>
-      <span aria-hidden className="hidden h-1.5 w-16 shrink-0 rounded-sm bg-[var(--surface-muted)] sm:block" title={`${row.share_pct}% of the visible tokens of the scope`}>
-        <span className="block h-full rounded-sm bg-[var(--accent)]" style={{ width: `${item.barPct}%`, minWidth: item.barPct > 0 ? 2 : 0 }} />
+      {/* The "No calls" marker only states a fact: its tokens are the definition's, already counted above it. */}
+      <span className="w-20 shrink-0 text-right tabular-nums font-semibold" title={row.kind === 'nocalls' ? undefined : `${fmt(row.total_tokens)} tokens in total`}>
+        {row.kind === 'nocalls' ? '' : fmt(row.total_tokens)}
       </span>
+      {row.kind === 'nocalls' ? <span aria-hidden className="hidden h-1.5 w-16 shrink-0 sm:block" /> : (
+        <span aria-hidden className="hidden h-1.5 w-16 shrink-0 rounded-sm bg-[var(--surface-muted)] sm:block" title={`${row.share_pct}% of the visible tokens of the scope`}>
+          <span className="block h-full rounded-sm bg-[var(--accent)]" style={{ width: `${item.barPct}%`, minWidth: item.barPct > 0 ? 2 : 0 }} />
+        </span>
+      )}
     </div>
   )
 }

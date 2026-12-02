@@ -126,6 +126,9 @@ describe('ToolTree', () => {
     await screen.findByText('Notebook')
     await userEvent.click(within(screen.getByRole('treeitem', { name: /Notebook/ })).getByRole('button', { name: 'Expand' }))
     await screen.findByText('No calls in this scope')
+    const marker = screen.getByRole('treeitem', { name: /No calls in this scope/ })
+    expect(marker.textContent).toBe('⊘No calls in this scope')       // no token count on the row
+    expect(marker.querySelector('.bg-\\[var\\(--accent\\)\\]')).toBeNull()  // and no proportion bar
     await userEvent.click(screen.getByRole('treeitem', { name: /No calls in this scope/ }))
     expect(screen.getByText(/never called in the whole session/).textContent).toContain('120 tokens')
   })
@@ -200,7 +203,7 @@ describe('ToolTree deep link', () => {
     const api = mockApi((url) => (url.pathname.endsWith('/children') ? null : tree({ focus: FOUND })))
     renderView('/sessions/s1?view=tools&block=77&request=r2')
     const target = await screen.findByRole('treeitem', { name: /result · x1/ })
-    expect(target.getAttribute('aria-selected')).toBe('true')
+    await waitFor(() => expect(target.getAttribute('aria-selected')).toBe('true'))
     expect(document.querySelector('[data-tree-key="tool:Bash"]')?.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByRole('treeitem', { name: /bash:git/ }).getAttribute('aria-expanded')).toBe('true')
     await waitFor(() => {
@@ -217,7 +220,8 @@ describe('ToolTree deep link', () => {
   it('re-expands the selected node on a reload through ?node=', async () => {
     const api = mockApi((url) => (url.pathname.endsWith('/children') ? null : tree({ focus: FOUND })))
     renderView('/sessions/s1?view=tools&node=res%3ABash%7Cc1%7Cx1')
-    expect((await screen.findByRole('treeitem', { name: /result · x1/ })).getAttribute('aria-selected')).toBe('true')
+    const target = await screen.findByRole('treeitem', { name: /result · x1/ })
+    await waitFor(() => expect(target.getAttribute('aria-selected')).toBe('true'))
     expect(api.calls('/tool-tree')[0].searchParams.get('focus_node')).toBe('res:Bash|c1|x1')
   })
 
@@ -229,7 +233,8 @@ describe('ToolTree deep link', () => {
         : tree({ scope: 'conversation', focus: { found: false, reason: 'outside_scope', scope_hint: { scope: 'conversation', conversation: 'c-two' } } })
     })
     renderView('/sessions/s1?view=tools&block=77&request=r2')
-    expect((await screen.findByRole('treeitem', { name: /result · x1/ })).getAttribute('aria-selected')).toBe('true')
+    const target = await screen.findByRole('treeitem', { name: /result · x1/ })
+    await waitFor(() => expect(target.getAttribute('aria-selected')).toBe('true'))
     const trees = api.calls('/tool-tree')
     expect(trees).toHaveLength(2)
     expect(trees[1].searchParams.get('conversation')).toBe('c-two')
