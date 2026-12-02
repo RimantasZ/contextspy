@@ -4,6 +4,8 @@ Status: **DRAFT / idea, not reviewed.** Raised by the user on 2026-10-06 while l
 
 > **REMINDER FOR THE AGENT WORKING ON THIS PLAN (user request, 2026-10-06): when work on this plan starts, stop and ask the user for a decision before doing anything else.** The user was not convinced by the conclusion that "invocations" mostly duplicate what the Blocks view shows (call row + result row; the only real gain being the merge when a command's output changes, and shell commands without a file path), and asked to be prompted. Ask: (1) is the call+result unit worth a new grouping, or is a "paired call/result" line in the Blocks view enough, or neither; (2) which of options 1-3 below, and (3) the schema-timing question if it is still open at that time. Do not mark this plan low priority or drop it on your own; the user has not decided.
 
+> **Update 2026-12-02:** the user approved [../tool-tree.md](../tool-tree.md), a separate page that shows call + result as one unit (this draft's Option 1, read-time linking) in a tool → source → invocation → result tree. The open decision below now concerns only whether the *Hot spots* page itself needs an Invocations grouping; the reminder to ask the user still applies.
+
 ## What exists today (so the gap is clear)
 Hot spots groups by `group=block|source|file` (`db/hotspots_service.py: aggregate_select`):
 - **Blocks:** exact content hash. A tool call's text is the command *and* its arguments, so two calls with different arguments are two rows, and the same call repeated in history merges into one row. The label shows program and file (`exec:sed call · a.py`); the arguments are only visible in the 120-character preview while the text is still stored.

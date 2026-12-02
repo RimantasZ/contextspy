@@ -32,7 +32,7 @@ does this information actually come from).
    in conversation).
 2. **By turn**: user message → tool call → result → tool call → result → … → final assistant text,
    using derived turn grouping from plan 2.
-3. **By tool/category**: tool definition ↔ call ↔ result linked by `tool_call_id`
+3. **By tool/category** (**superseded by [../tool-tree.md](../tool-tree.md), approved 2026-12-02: a separate page, and the generic `<Tree>` is built there first**): tool definition ↔ call ↔ result linked by `tool_call_id`
    (`linked_call_id`, `linked_definition_id` already exist on block payloads).
 
 Scope: per conversation by default, switch to whole session (D5). Lineage breaks appear as nodes.

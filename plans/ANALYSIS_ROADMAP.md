@@ -134,6 +134,9 @@ Facts worth knowing about the data, measured on a copy of the author's database 
 | 7 | Optimisation hints ("carried but dead") | [`unconfirmed_drafts/optimisation-hints.md`](unconfirmed_drafts/optimisation-hints.md) | **idea only** (inputs from 4b now exist; see the draft) | 4b |
 | 8 | Similarity grouping: changed-and-reloaded blocks, version timelines (**v2**) | [`unconfirmed_drafts/similarity-grouping.md`](unconfirmed_drafts/similarity-grouping.md) | idea only, postponed to v2 | 4a, 4b, 6 |
 | 9 | **(ask the user for a decision when starting this)** More hot-spots groupings: block types, commands, invocations (call + result as one unit) | [`unconfirmed_drafts/hot-spots-groupings.md`](unconfirmed_drafts/hot-spots-groupings.md) | **draft / idea** (2026-10-06); one schema-timing decision before the release (see the draft) | 4b |
+| 10 | Tool tree: tool → source → invocation → result with size and accumulated total, unused-tool flag, deep link from Request detail (GitHub [#81](https://github.com/RimantasZ/contextspy/issues/81)) | [`tool-tree.md`](tool-tree.md) | **approved by the user 2026-12-02, not implemented**; a side branch of the roadmap, not on the 1-7 critical path | 1, 4b (reuses their services and info panel); builds the generic `<Tree>` that plan 5 will reuse |
+
+> **Plan 10 vs the drafts (2026-12-02):** it **replaces plan 5's "By tool/category" grouping mode** and **implements the "call + result as one unit" reading of plan 9's Invocations** (Option 1, read-time linking, no schema change) on its own page. Plan 9 stays open for the user's decision on the *Hot spots* page groupings (types, commands); if plan 10 later needs Option 2 (`blocks.call_hash`), plan 9's schema-timing question applies to it too. Plan 5 should reuse plan 10's `<Tree>` instead of building its own.
 
 Plans 1, 2 and 3 are independent and can proceed in parallel. 1 and 2 set contracts others use,
 so they were written first.
