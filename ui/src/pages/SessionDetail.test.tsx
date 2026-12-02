@@ -25,6 +25,10 @@ vi.mock('../components/hotspots/HotSpots', () => ({
   HotSpots: ({ sessionId }: { sessionId: string }) => <p>Hot spots of {sessionId}</p>,
   HOTSPOT_URL_PARAMS: ['group', 'scope', 'conversation', 'sort', 'category', 'block_type', 'source', 'in_context'],
 }))
+vi.mock('../components/toolTree/ToolTree', () => ({
+  ToolTree: ({ sessionId }: { sessionId: string }) => <p>Tool tree of {sessionId}</p>,
+  TOOL_TREE_URL_PARAMS: ['scope', 'conversation', 'sort', 'node', 'block', 'request', 'unused'],
+}))
 vi.mock('../components/SessionTrendChart', () => ({
   SessionTrendChart: ({ metricId, onMetricChange }: { metricId: string; onMetricChange: (id: string) => void }) => (
     <><output data-testid="trend-metric">{metricId}</output><button onClick={() => onMetricChange('ttft_ms')}>Pick TTFT</button></>
@@ -64,6 +68,25 @@ describe('Session Detail conversation modes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Summary' }))
     expect(screen.queryByText('Hot spots of s1')).toBeNull()
     expect(screen.getByTestId('location').textContent).toBe('?unrelated=1')
+  })
+
+  it('offers a Tools view that owns its parameters and clears them when leaving', async () => {
+    render(<MemoryRouter initialEntries={['/sessions/s1?view=hotspots&group=file&unrelated=1']}>
+      <Routes><Route path="/sessions/:id" element={<><Location /><SessionDetail /></>} /></Routes>
+    </MemoryRouter>)
+    await userEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    expect(screen.getByText('Tool tree of s1')).toBeTruthy()
+    expect(screen.getByTestId('location').textContent).toBe('?view=tools&unrelated=1')
+    await userEvent.click(screen.getByRole('button', { name: 'Summary' }))
+    expect(screen.queryByText('Tool tree of s1')).toBeNull()
+    expect(screen.getByTestId('location').textContent).toBe('?unrelated=1')
+  })
+
+  it('opens the tool tree straight from a deep link', () => {
+    render(<MemoryRouter initialEntries={['/sessions/s1?view=tools&block=32&request=r1']}>
+      <Routes><Route path="/sessions/:id" element={<SessionDetail />} /></Routes>
+    </MemoryRouter>)
+    expect(screen.getByText('Tool tree of s1')).toBeTruthy()
   })
 
   it('opens hot spots straight from a link with its parameters', () => {

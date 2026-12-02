@@ -1,6 +1,6 @@
 # Plan 10: Tool tree (tool → source → invocation → result, with cumulative cost)
 
-Status: **APPROVED, not implemented** (confirmed by the user, 2026-12-02). Tracks GitHub issue #81 ("show all calls of the given tool definition"). Part of [ANALYSIS_ROADMAP.md](ANALYSIS_ROADMAP.md).
+Status: **IMPLEMENTED, uncommitted** (approved by the user 2026-12-02; see "Implementation status" at the end for what exists and every difference from this plan). Tracks GitHub issue #81 ("show all calls of the given tool definition"). Part of [ANALYSIS_ROADMAP.md](ANALYSIS_ROADMAP.md).
 Related drafts: [context-tree](unconfirmed_drafts/context-tree.md) (request tree; this plan replaces its "By tool/category" mode and shares its `<Tree>` component and info-panel approach) and [hot-spots-groupings](unconfirmed_drafts/hot-spots-groupings.md) (this plan implements its "Invocations, call + result as one unit" idea, **Option 1: read-time linking, no schema change**).
 Provider neutrality: no justification here relies on the contents of any particular local database.
 
@@ -167,3 +167,39 @@ Frontend (vitest):
 5. Separate page, not merged into the context tree; navigation from Request detail now, from the session overview's tool summary later.
 6. Unused tools: normal sort position, badge on the row, header summary and "Unused only" toggle; no pinning and no separate block.
 7. Cap of 50 children per node plus an "other (k more)" row: accepted as the starting value (adjust after the measurement step if needed).
+
+## Implementation status (2026-12-02)
+
+Everything below was built and run on 2026-12-02; nothing is committed (the user commits). Re-check `git log` before trusting "uncommitted".
+
+**What exists**
+- Backend: `analysis/tool_tree.py` (pure roll-up, parent pointers, sorting), `db/tool_tree_service.py` (TEMP tables `tt_scope`/`tt_blocks`, read-time call/result self-join, leaf aggregation in SQL, 60 s cache, `focus_block`/`focus_node`, scope hint), endpoints `GET /api/sessions/{id}/tool-tree` and `/tool-tree/children` in `api/routers/sessions.py`. No schema change, no migration. `tests/test_tool_tree.py`: 37 tests (roll-up arithmetic, hidden source level, definition versions, merged calls, unused tools, unlinked results, sorting, paging and the "other (k more)" totals, scope switch and scope-dependent unused flag, auto scope, focus for every block type, focus past the page cap, scope hint, reload by node key, `unused_only`, agreement with Hot spots, no dependence on stored content, query plan, constant statement count, temp-table cleanup, cache reuse/invalidation, endpoint validation).
+- Frontend: generic `components/ui/Tree.tsx` (ARIA tree, roving tabindex, arrow/Home/End/Enter keys, controlled expansion and selection, reveal), `components/toolTree/ToolTree.tsx` and `ToolTreeInfo.tsx` (the **Tools** view, `?view=tools`), `api/client.ts` types and calls, `useToolTree`, the **Tools** segment in `SessionDetail`, and **Show in tool tree** in the Request detail block inspector (`BlockInspector` -> `RequestWorkbench` -> `RequestDetail`). Tests: `Tree.test.tsx`, `ToolTree.test.tsx` (lazy levels, No-calls node, selection in URL, sort, unused-only, show more, deep link incl. scope retry, reload, failure messages), additions to `BlockInspector`, `RequestDetail` and `SessionDetail` tests.
+- Docs updated in the same change: `SPEC.md` (endpoints, file tree), `docs/hot-spots.md` ("The Tools page"), `docs/development.md` ("Tool tree queries"), `docs/changelog.md` (Unreleased), `AGENTS.md`, roadmap row 10.
+- Checks run: `python -m pytest` all green; in `ui/`: `npm run typecheck`, `npm run lint` (one pre-existing warning in `SessionLineage.tsx`), `npm run check:unused`, `npm test` (47 files, 263 tests) all green.
+
+**Differences from the plan**
+1. A tool with **one** definition version shows a single **Definition** node (the leaf itself); the "Definition (N versions)" group exists only when there are several.
+2. **Node keys:** invocations are `inv:<tool>|<call hash>`, results `res:<tool>|<call hash>|<hash>`, unlinked results `ures:<tool>|<hash>`; the "Unlinked results" group is `unlinked:<tool>`. Content without a hash (hidden/empty) is one bucket per tool with hash `?`.
+3. **API additions:** `scope=auto` (default: the whole session when it has one conversation, else the latest conversation), `focus_node` (reload and shared links), `unused_only` (applied on the server so unused tools beyond the first page are found). `focus` overrides `unused_only`. Paging of the tool level is "Show more" = a larger `limit` (the root has no `children` call). The focus chain returns each level as a prefix long enough to contain the focused child.
+4. **Info panel** is its own component, not `BlockInspector`: it shows the node facts, the content viewer on the latest occurrence's text (read through the existing request-blocks query) and `BlockOccurrences`, plus **Open in request**. `BlockInspector` is not reusable as is (it carries the Request-detail selection chrome and jump buttons).
+5. **Tree look:** chevron rotation only; no height animation and no virtualisation (lists are capped at 50 per level). The thin bar is relative to the parent's total (largest tool at the top level); the share of the scope is in its tooltip and the panel. Styling remarks on the Hot spots page are still pending (D23), so the look is not final.
+6. A scope or sort change remounts the tree (expansion resets; the selected node is re-expanded from `?node=`).
+7. An invocation's `request_count` sums the requests of its calls per source: only when one call text ran under two sources can it exceed the distinct count (not examined on real data).
+8. The Tools view fetches the blocks of the selected node's latest request (the query Request detail already uses); on very large requests that is the heaviest part of selecting a block node.
+
+**Measurements (work item 5).** Option 1 (read-time link) was timed on a **read-only open of the 2026-11-25 backup snapshot** of the author's database (the live database was not touched). Two sessions, session scope, SQLite page cache warm unless stated; Hot spots block grouping measured in the same state:
+
+| Session | Tool tree, first call after the file was cold | Tool tree, build | Hot spots, block grouping | Tool tree, cached |
+|---|---|---|---|---|
+| 4,032 requests | 36 s (OS file cache cold; includes building the conversation membership) | 1.8 s | 1.0-1.1 s | < 10 ms |
+| 673 requests | 8.5 s (same) | 0.64 s | 0.65 s | < 10 ms |
+
+Conversation scope: 2.1-2.2 s (4,032) and 0.22 s (673) with the membership already built. The build is therefore within about 1.7x of the Hot spots block grouping and equal on the smaller session; **Option 1 is acceptable and Option 2 (`blocks.call_hash`) is not needed now**. The first-call figure is dominated by reading the file and by the conversation membership, the same cost Hot spots and Conversations pay.
+
+**Not done / not verified**
+- **Not seen in a browser** (no manual or screenshot check of the layout, light/dark themes, or the Request detail -> Tools jump); only jsdom tests ran.
+- No screenshot in the docs or README; no link from the session overview's tool summary (planned for later, user decision 2026-12-02).
+- The deep link was tested at service, endpoint and jsdom level against fixtures, not against the author's database.
+- Ollama (no tool blocks) is covered by a service test of a session without tool blocks and the generic empty-state text; there is no Ollama-specific fixture.
+- The look of the page waits for the user's Hot spots styling remarks (D23).

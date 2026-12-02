@@ -36,7 +36,7 @@ function BlockCue({ block, selected, onJump }: {
   )
 }
 
-export function BlockInspector({ block, blocks, onJump, onClear, requestId, onOpenOccurrence }: {
+export function BlockInspector({ block, blocks, onJump, onClear, requestId, onOpenOccurrence, onShowInToolTree }: {
   block: RequestBlock | null
   blocks: RequestBlock[]
   onJump: (targetId: number) => void
@@ -44,6 +44,8 @@ export function BlockInspector({ block, blocks, onJump, onClear, requestId, onOp
   /** The request the block belongs to; enables the "Present in" section for input blocks. */
   requestId?: string
   onOpenOccurrence?: (entry: OccurrenceEntry) => void
+  /** Opens the session's tool tree on this block; offered for tool definitions, calls and results only. */
+  onShowInToolTree?: (block: RequestBlock) => void
 }) {
   if (!block) {
     return (
@@ -109,6 +111,14 @@ export function BlockInspector({ block, blocks, onJump, onClear, requestId, onOp
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {onShowInToolTree && isToolBlock(block) && (
+        <div className="mt-4 border-t border-[var(--border)] pt-3">
+          <button type="button" onClick={() => onShowInToolTree(block)} className="app-button min-h-8 w-full py-1 text-xs" aria-label="Show in tool tree">
+            Show in tool tree →
+          </button>
         </div>
       )}
 

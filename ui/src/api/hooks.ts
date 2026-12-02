@@ -13,7 +13,7 @@
 // limitations under the License.
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tanstack/react-query'
 import { sessionsApi, requestsApi, statsApi, proxyApi } from './client'
-import type { HotspotParams, OccurrenceScope } from './client'
+import type { HotspotParams, OccurrenceScope, ToolTreeParams } from './client'
 
 // ---- Sessions -------------------------------------------------------------
 
@@ -81,6 +81,17 @@ export function useSessionHotspots(sessionId: string, params: Omit<HotspotParams
       const next = pages.reduce((count, page) => count + page.rows.length, 0)
       return last.has_more && next <= HOTSPOT_MAX_OFFSET ? next : undefined
     },
+    enabled: !!sessionId,
+    staleTime: 30_000,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === sessionId ? previous : undefined),
+  })
+}
+
+/** The tools of a session scope. The previous result stays visible while the parameters change. */
+export function useToolTree(sessionId: string, params: ToolTreeParams) {
+  return useQuery({
+    queryKey: ['session', sessionId, 'tool-tree', params],
+    queryFn: () => sessionsApi.toolTree(sessionId, params),
     enabled: !!sessionId,
     staleTime: 30_000,
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === sessionId ? previous : undefined),

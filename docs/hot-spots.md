@@ -49,6 +49,31 @@ Conversations view). It ranks what the context window carries most.
 The summary line says how much of the scope the listed rows cover and how many blocks are *unidentifiable* (hidden or
 empty content has no identity, so it cannot be matched across requests and is not listed).
 
+## The Tools page
+
+**Tools** in the session view control shows how the tools of a conversation (or the whole session) are used and
+what they cost, as an expandable tree: **tool → source → invocation → result**.
+
+- **Size and total:** every row shows the **size** of one distinct block and its **total**, the tokens summed over
+  every request that carries it (a 12,000-token definition sent with 54 requests has a total of 648,000). Groups have
+  a total only. An *invocation* is a call with all its results; a *tool* adds its definition to all its invocations.
+- **Source level:** the program a call ran (`bash:git`, `exec:rg`, ...) comes from the call; results inherit it.
+  The level is not shown for a tool whose calls all have the plain tool key (`Read`).
+- **Definition:** sits beside the sources. If a definition changed during the session there is one entry per version.
+- **Tools never called:** a tool whose definition was sent but that has no call in the scope shows an **unused** badge
+  and a **No calls in this scope** node: its definition tokens were carried for nothing. A line above the tree
+  totals them; **Unused only** (or clicking that line) filters the list. This follows the scope (a tool can be unused
+  in one conversation and used in another) and counts visible blocks only: calls dropped by compaction or hidden by a
+  partial request are not seen.
+- **Unlinked results:** results whose call is not in the scope (partial context) are listed apart, not dropped.
+- **Sort by:** occurrences (default), size or total, at every level. Long lists show the first 50 and an
+  *other (k more)* row with its token total.
+- **Scope:** one conversation or the whole session; a session with one conversation opens on the whole session.
+- **Details panel:** select a node for its facts, the text of its latest occurrence, where it is carried, and
+  **Open in request**.
+- **From a request:** select a tool definition, call or result on a request page and choose **Show in tool tree**:
+  the tree opens with that node expanded and selected (`?view=tools&node=...` in the URL, so a reload keeps it).
+
 ## Reading the numbers
 
 - **Visible tokens only.** Requests marked *partial* or *opaque* hide part of their context; the summary counts them.
