@@ -106,11 +106,11 @@ function RowContent({ item, selected }: { item: RowItem; selected: boolean }) {
         {row.kind === 'result' && row.content_purged && <span title="The text is no longer stored" className="app-badge">purged</span>}
         {row.kind === 'result' && row.preview && <span className="hidden min-w-0 truncate font-mono text-xs text-[var(--text-muted)] xl:inline">{row.preview}</span>}
       </span>
-      <span className="w-16 shrink-0 pl-2 text-right text-xs tabular-nums text-[var(--text-muted)]" title={`${fmt(row.occurrence_count)} occurrences`}>
-        {row.kind === 'nocalls' ? '' : fmt(row.occurrence_count)}
-      </span>
-      <span className="w-20 shrink-0 pl-2 text-right text-xs tabular-nums text-[var(--text-muted)]" title={row.size_tokens == null ? undefined : `${fmt(row.size_tokens)} tokens each`}>
+      <span className="w-20 shrink-0 pl-2 text-right text-sm tabular-nums text-[var(--text-muted)]" title={row.size_tokens == null ? undefined : `${fmt(row.size_tokens)} tokens each`}>
         {row.size_tokens == null ? '' : fmt(row.size_tokens)}
+      </span>
+      <span className="w-16 shrink-0 pl-2 text-right text-sm tabular-nums text-[var(--text-muted)]" title={`${fmt(row.occurrence_count)} occurrences`}>
+        {row.kind === 'nocalls' ? '' : fmt(row.occurrence_count)}
       </span>
       {/* The "No calls" marker only states a fact: its tokens are the definition's, already counted above it. */}
       <span className="w-28 shrink-0 pl-2 text-right tabular-nums font-semibold" title={row.kind === 'nocalls' ? undefined : `${fmt(row.total_tokens)} tokens in total`}>
@@ -311,8 +311,8 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, retrie
               <>
                 <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-muted)] py-1 pl-8 pr-2 text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
                   <span className="flex-1">Tool · source · invocation · result</span>
-                  <span className="w-16 pl-2 text-right">{sort === 'occurrences' ? 'Occ ▾' : 'Occ'}</span>
                   <span className="w-20 pl-2 text-right">{sort === 'size' ? 'Size ▾' : 'Size'}</span>
+                  <span className="w-16 pl-2 text-right">{sort === 'occurrences' ? 'Occ ▾' : 'Occ'}</span>
                   <span className="w-28 pl-2 text-right">{sort === 'total' ? 'Total ▾' : 'Total'}</span>
                   <span aria-hidden className="hidden w-16 sm:block" />
                 </div>
