@@ -51,8 +51,23 @@ empty content has no identity, so it cannot be matched across requests and is no
 
 ## The Tools page
 
-**Tools** in the session view control shows how the tools of a conversation (or the whole session) are used and
-what they cost, as an expandable tree: **tool → source → invocation → result**.
+**Tools** in the session view control has four tabs, with the same **Scope** (a conversation or the whole session; a
+session with one conversation opens on the whole session) and **Sort by** (occurrences, size, total) on each:
+
+- **Tool definitions, Tool calls, Tool results:** a table of the distinct blocks of that type with **Size** (tokens of
+  one block; *varies* when the occurrences differ), **Occ** (occurrences) and **Total** (their sum). **Repeated only**
+  (on by default) keeps blocks that occur in at least two requests. These are the Hot spots block ranking filtered by
+  block type, so the numbers agree with it. Select a row for the details panel and the **Block contents** panel below;
+  **Show in tool tree →** opens the call tree on that block.
+- **Call tree:** how the tools are used and what they cost, as an expandable tree (below). It opens when no tab is
+  given, so older links keep working.
+
+The details panel and the contents panel work the same on every tab. **View contents** scrolls down to the contents
+panel, and the button at its top scrolls back to the selected row or node.
+
+### The call tree
+
+The tree shows each tool with its calls and their results: **tool → source → invocation → result**.
 
 - **Size and total:** every row shows the **size** of one distinct block and its **total**, the tokens summed over
   every request that carries it (a 12,000-token definition sent with 54 requests has a total of 648,000). Groups have

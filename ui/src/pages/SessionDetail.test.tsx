@@ -25,9 +25,9 @@ vi.mock('../components/hotspots/HotSpots', () => ({
   HotSpots: ({ sessionId }: { sessionId: string }) => <p>Hot spots of {sessionId}</p>,
   HOTSPOT_URL_PARAMS: ['group', 'scope', 'conversation', 'sort', 'category', 'block_type', 'source', 'in_context'],
 }))
-vi.mock('../components/toolTree/ToolTree', () => ({
-  ToolTree: ({ sessionId }: { sessionId: string }) => <p>Tool tree of {sessionId}</p>,
-  TOOL_TREE_URL_PARAMS: ['scope', 'conversation', 'sort', 'node', 'block', 'request', 'unused', 'sources'],
+vi.mock('../components/toolTree/ToolsView', () => ({
+  ToolsView: ({ sessionId }: { sessionId: string }) => <p>Tool tree of {sessionId}</p>,
+  TOOL_TREE_URL_PARAMS: ['tab', 'scope', 'conversation', 'sort', 'node', 'block', 'request', 'unused', 'sources', 'repeated'],
 }))
 vi.mock('../components/SessionTrendChart', () => ({
   SessionTrendChart: ({ metricId, onMetricChange }: { metricId: string; onMetricChange: (id: string) => void }) => (

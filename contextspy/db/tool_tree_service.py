@@ -27,7 +27,7 @@ from contextspy.analysis.tool_tree import (
     KIND_DEFINITION, KIND_INVOCATION, KIND_RESULT, SORTS, UNKNOWN_HASH, UNKNOWN_TOOL, Leaf, Node, ToolTree, build_tree,
     definition_key, invocation_key, result_key, unlinked_result_key,
 )
-from contextspy.db.block_occurrence_service import SessionScope, scope_for_session
+from contextspy.db.block_occurrence_service import SessionScope, resolve_scope, scope_for_session
 from contextspy.db.hotspots_service import _describe
 from contextspy.db.models import BlockRecord, Request, Session
 
@@ -90,16 +90,6 @@ def clear_tool_tree_cache() -> None:
         _cache.clear()
 
 
-def _resolve_scope(db: OrmSession, session_id: str, scope: str, conversation: str | None) -> SessionScope:
-    if scope == "session":
-        return scope_for_session(db, session_id, "session", with_conversations=True)
-    resolved = scope_for_session(db, session_id, "conversation", conversation_key=conversation, with_conversations=True)
-    if scope == "auto" and conversation is None and len(resolved.conversations) <= 1:
-        # one conversation: it is the whole session (plans/tool-tree.md, resolved question 4)
-        return scope_for_session(db, session_id, "session", with_conversations=True)
-    return resolved
-
-
 def _load_scope(db: OrmSession, scope: SessionScope) -> None:
     _drop_temp(db)
     db.execute(text("CREATE TEMP TABLE tt_scope (id TEXT PRIMARY KEY, pos INTEGER NOT NULL) WITHOUT ROWID"))
@@ -122,7 +112,7 @@ def _leaf(row: Any, *, source_key: str | None = None, call_hash: str | None = No
 
 
 def _build(db: OrmSession, session_id: str, scope: str, conversation: str | None, sources: bool) -> _Built:
-    resolved = _resolve_scope(db, session_id, scope, conversation)
+    resolved = resolve_scope(db, session_id, scope, conversation)
     fidelity: dict[str, int] = {}
     for request in resolved.requests:
         fidelity[request.context_fidelity] = fidelity.get(request.context_fidelity, 0) + 1

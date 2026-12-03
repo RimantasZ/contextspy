@@ -166,6 +166,39 @@ def test_sorting_ties_and_paging(db):
     assert last["summary"]["returned_tokens"] == 4
 
 
+def test_min_occurrences_keeps_repeated_blocks_and_size_sort_puts_the_largest_block_first(db):
+    _chain(db, 4)
+    for rid in ("r1", "r2", "r3", "r4"):
+        _block(db, rid, "rep", tokens=3)                         # repeated, small
+    _block(db, "r1", "once-big", tokens=90, position=1)          # one occurrence, large
+    for rid in ("r1", "r2"):
+        _block(db, rid, "twice", tokens=20, position=2)
+    repeated = service.get_session_hotspots(db, "s1", scope="session", min_occurrences=2)
+    assert _keys(repeated) == ["twice", "rep"] and repeated["total_rows"] == 2
+    assert service.get_session_hotspots(db, "s1", scope="session", min_occurrences=1)["total_rows"] == 3   # 0 and 1 mean all
+    assert service.get_session_hotspots(db, "s1", scope="session", min_occurrences=5)["rows"] == []
+    by_size = service.get_session_hotspots(db, "s1", scope="session", sort="size")
+    assert _keys(by_size) == ["once-big", "twice", "rep"]
+    # sources have no single block size: the size sort falls back to the total
+    source = service.get_session_hotspots(db, "s1", group="source", scope="session", sort="size")
+    assert source["rows"]
+
+
+def test_auto_scope_is_the_whole_session_for_one_conversation_and_the_latest_conversation_otherwise(db):
+    _chain(db, 3)
+    for rid in ("r1", "r2", "r3"):
+        _block(db, rid, "A", tokens=10)
+    one = service.get_session_hotspots(db, "s1", scope="auto")
+    assert one["scope"] == "session" and one["requested_scope"] == "auto" and one["summary"]["scope_request_count"] == 3
+
+
+def test_auto_scope_with_two_conversations_uses_the_latest_one(db):
+    _fork(db)
+    result = service.get_session_hotspots(db, "s1", scope="auto")
+    assert result["scope"] == "conversation" and result["summary"]["scope_request_count"] == 3
+    assert result["rows"] == service.get_session_hotspots(db, "s1")["rows"]       # the default conversation scope
+
+
 def test_empty_session_and_unknown_session(db):
     _session(db)
     result = service.get_session_hotspots(db, "s1", scope="session")
@@ -502,7 +535,7 @@ def test_endpoint_returns_the_ranking(client):
 
 
 @pytest.mark.parametrize("params", [
-    {"group": "tree"}, {"scope": "all"}, {"sort": "size"}, {"in_context": "maybe"}, {"limit": 0}, {"limit": 101},
+    {"group": "tree"}, {"scope": "all"}, {"sort": "name"}, {"min_occurrences": -1}, {"in_context": "maybe"}, {"limit": 0}, {"limit": 101},
     {"offset": -1}, {"offset": 1001}, {"group": "source", "in_context": "current"},
 ])
 def test_endpoint_rejects_bad_parameters(client, params):

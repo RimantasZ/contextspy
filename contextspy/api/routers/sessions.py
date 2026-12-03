@@ -155,15 +155,16 @@ def get_session_conversation_requests(
 def get_session_hotspots(
     session_id: str,
     group: str = Query(default="block", pattern="^(block|source|file)$"),
-    scope: str = Query(default="conversation", pattern="^(conversation|session)$"),
+    scope: str = Query(default="conversation", pattern="^(auto|conversation|session)$"),
     conversation: str | None = Query(default=None, max_length=512),
-    sort: str = Query(default="total_tokens", pattern="^(total_tokens|occurrences)$"),
+    sort: str = Query(default="total_tokens", pattern="^(total_tokens|occurrences|size)$"),
     category: str | None = Query(default=None, max_length=64),
     block_type: str | None = Query(default=None, max_length=64),
     source: str | None = Query(default=None, max_length=256),
     in_context: str = Query(default="all", pattern="^(all|current|dropped)$"),
     limit: int = Query(default=25, ge=1, le=hotspots_service.MAX_LIMIT),
     offset: int = Query(default=0, ge=0, le=hotspots_service.MAX_OFFSET),
+    min_occurrences: int = Query(default=0, ge=0, le=1000),
 ):
     """Blocks, sources or files of a conversation (or the whole session) ranked by visible tokens carried."""
     if in_context != "all" and group != "block":
@@ -172,7 +173,7 @@ def get_session_hotspots(
         result = hotspots_service.get_session_hotspots(
             db, session_id, group=group, scope=scope, conversation=conversation, sort=sort,
             category=category, block_type=block_type, source=source, in_context=in_context,
-            limit=limit, offset=offset,
+            limit=limit, offset=offset, min_occurrences=min_occurrences,
         )
     if result is None:
         raise HTTPException(status_code=404, detail="Session not found")

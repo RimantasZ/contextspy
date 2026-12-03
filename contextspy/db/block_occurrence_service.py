@@ -130,6 +130,20 @@ def scope_for_session(
     )
 
 
+def resolve_scope(db: OrmSession, session_id: str, scope: str, conversation: str | None = None) -> SessionScope:
+    """``scope_for_session`` for the analysis pages, with the conversation list, and one extra scope.
+
+    ``auto`` is the whole session when it has a single conversation, otherwise the latest conversation (or the
+    one named by ``conversation``). ``conversation`` and ``session`` behave as in ``scope_for_session``.
+    """
+    if scope == "session":
+        return scope_for_session(db, session_id, "session", with_conversations=True)
+    resolved = scope_for_session(db, session_id, "conversation", conversation_key=conversation, with_conversations=True)
+    if scope == "auto" and conversation is None and len(resolved.conversations) <= 1:
+        return scope_for_session(db, session_id, "session", with_conversations=True)
+    return resolved
+
+
 def _scope_requests(db: OrmSession, request: Request, scope: str) -> tuple[list[ScopeRequest], str, str | None]:
     """The ordered requests of the scope, the scope actually used, and a reason when it differs from the one asked for."""
     if request.session_id is None:
@@ -205,5 +219,6 @@ def list_block_occurrence_requests(
 
 
 __all__ = [
-    "get_block_occurrences", "list_block_occurrence_requests", "clear_membership_cache", "scope_for_session", "SessionScope",
+    "get_block_occurrences", "list_block_occurrence_requests", "clear_membership_cache", "scope_for_session", "resolve_scope",
+    "SessionScope",
 ]

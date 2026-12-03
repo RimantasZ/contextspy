@@ -30,12 +30,14 @@ function seen(first: number | null, last: number | null): string {
 }
 
 /** The side panel of the tool tree: facts about the selected node, its content, and where it is carried. */
-export function ToolTreeInfo({ row, scopeLabel, onOpenRequest, onViewContents }: {
+export function ToolTreeInfo({ row, scopeLabel, onOpenRequest, onViewContents, onShowInTree }: {
   row: ToolTreeRow | null
   scopeLabel: string
   onOpenRequest: (at: { request_id: string; block_id: number }) => void
   /** Scrolls to the contents panel below the tree; offered for nodes that are blocks. */
   onViewContents?: () => void
+  /** Opens the call tree on this block; given on the tabs that list blocks, not in the tree itself. */
+  onShowInTree?: () => void
 }) {
   if (!row) {
     return (
@@ -94,6 +96,9 @@ export function ToolTreeInfo({ row, scopeLabel, onOpenRequest, onViewContents }:
             aria-label={`Open the latest request carrying ${row.label}`}>
             Open in request #{row.latest?.session_seq ?? '—'}
           </button>
+          {onShowInTree && (
+            <button type="button" className="app-button min-h-8 w-full py-1 text-xs" onClick={onShowInTree}>Show in tool tree →</button>
+          )}
         </div>
       )}
 

@@ -11,12 +11,9 @@ import type { TreeItem } from '../ui/Tree'
 import { barPercent } from '../hotspots/labelFit'
 import { KIND_LABELS, ToolTreeInfo } from './ToolTreeInfo'
 import { ToolTreeContents } from './ToolTreeContents'
+import { SORTS, ScopeSelect, SortSelect, WHOLE_SESSION, scopePatch } from './ToolsControls'
+import { useContentsScroll } from './useContentsScroll'
 
-/** URL parameters this view owns (the session view parameters stay untouched). */
-export const TOOL_TREE_URL_PARAMS = ['scope', 'conversation', 'sort', 'node', 'block', 'request', 'unused', 'sources'] as const
-
-const SORTS: ToolTreeSort[] = ['occurrences', 'size', 'total']
-const WHOLE_SESSION = '__session'
 const PAGE_SIZE = 50
 const SCOPE_NOTES: Record<string, string> = {
   auxiliary_request: 'The latest request is auxiliary: showing the whole session.',
@@ -252,42 +249,16 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSo
   const summary = data?.summary
 
   // The contents panel sits below the tree: "View contents" scrolls down to it, "Back to tree" up to the selected node.
-  const contentsRef = useRef<HTMLDivElement>(null)
-  const treeRef = useRef<HTMLDivElement>(null)
+  const { contentsRef, listRef: treeRef, viewContents, backToList: backToTree } = useContentsScroll(nodeParam, 'data-tree-key')
   const hasContents = selectedRow != null && selectedRow.latest?.request_id != null
     && (selectedRow.kind === 'definition' || selectedRow.kind === 'invocation' || selectedRow.kind === 'result')
-  const viewContents = useCallback(() => contentsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), [])
-  const backToTree = useCallback(() => {
-    const element = [...(treeRef.current?.querySelectorAll<HTMLElement>('[data-tree-key]') ?? [])].find((e) => e.dataset.treeKey === nodeParam)
-    element?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    element?.focus({ preventScroll: true })
-  }, [nodeParam])
 
   return (
     <section aria-label="Tool tree" className="min-w-0 space-y-4">
       <div className="panel space-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-            Scope
-            <select aria-label="Scope" className="app-field min-h-8 py-1 text-xs" value={scopeValue}
-              onChange={(event) => event.target.value === WHOLE_SESSION
-                ? update({ scope: 'session', conversation: null, block: null })
-                : update({ scope: null, conversation: event.target.value, block: null })}>
-              {(data?.conversations ?? []).map((c) => (
-                <option key={c.key} value={c.key}>{`${c.code ?? 'Conversation'} · ${fmt(c.request_count)} requests`}</option>
-              ))}
-              <option value={WHOLE_SESSION}>Whole session</option>
-            </select>
-          </label>
-          <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-            Sort by
-            <select aria-label="Sort by" className="app-field min-h-8 py-1 text-xs" value={sort}
-              onChange={(event) => update({ sort: event.target.value === 'occurrences' ? null : event.target.value })}>
-              <option value="occurrences">Occurrences</option>
-              <option value="size">Size</option>
-              <option value="total">Total</option>
-            </select>
-          </label>
+          <ScopeSelect conversations={data?.conversations ?? []} value={scopeValue} onChange={(value) => update(scopePatch(value))} />
+          <SortSelect value={sort} onChange={(value) => update({ sort: value === 'occurrences' ? null : value })} />
           <button type="button" aria-pressed={unusedOnly} className={`app-button min-h-8 py-1 text-xs ${unusedOnly ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : ''}`}
             onClick={() => update({ unused: unusedOnly ? null : '1' })}>Unused only</button>
           <button type="button" aria-pressed={showSources} className={`app-button min-h-8 py-1 text-xs ${showSources ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : ''}`}

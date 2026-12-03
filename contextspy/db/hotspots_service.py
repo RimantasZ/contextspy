@@ -34,11 +34,11 @@ from contextspy.analysis.activity import activity_for
 from contextspy.analysis.block_hotspots import (
     POSITION_SHIFT, block_label, count_runs, preview_text, share_pct, unpack_latest,
 )
-from contextspy.db.block_occurrence_service import SessionScope, scope_for_session
+from contextspy.db.block_occurrence_service import SessionScope, resolve_scope, scope_for_session
 from contextspy.db.models import Request, Session
 
 GROUPS = ("block", "source", "file")
-SORTS = ("total_tokens", "occurrences")
+SORTS = ("total_tokens", "occurrences", "size")  # "size": the largest single block first (block grouping; else as total_tokens)
 IN_CONTEXT = ("all", "current", "dropped")
 MAX_LIMIT = 100
 MAX_OFFSET = 1000
@@ -198,9 +198,7 @@ def _build_aggregate(
     db: OrmSession, session_id: str, group: str, scope: str, conversation: str | None,
     category: str | None, block_type: str | None, source: str | None,
 ) -> _Aggregate:
-    resolved = scope_for_session(
-        db, session_id, scope, conversation_key=conversation, with_conversations=True,
-    )
+    resolved = resolve_scope(db, session_id, scope, conversation)
     fidelity: dict[str, int] = {}
     for request in resolved.requests:
         fidelity[request.context_fidelity] = fidelity.get(request.context_fidelity, 0) + 1
@@ -258,7 +256,7 @@ def _aggregate(
 
 
 def _page(
-    aggregate: _Aggregate, sort: str, in_context: str, limit: int, offset: int,
+    aggregate: _Aggregate, sort: str, in_context: str, limit: int, offset: int, min_occurrences: int = 0,
 ) -> tuple[list[dict], int]:
     """The filtered, sorted page of aggregate rows and the number of rows before paging.
 
@@ -266,13 +264,17 @@ def _page(
     Python compares strings by code point, which is the byte order SQLite's BINARY collation gives.
     """
     rows = aggregate.rows
+    if min_occurrences > 1:
+        rows = [r for r in rows if r["occ"] >= min_occurrences]
     if in_context != "all":
         last_position = len(aggregate.resolved.requests) - 1
         if in_context == "current":
             rows = [r for r in rows if r["latest_key"] // POSITION_SHIFT == last_position]
         else:
             rows = [r for r in rows if r["latest_key"] // POSITION_SHIFT < last_position]
-    if sort == "total_tokens":
+    if sort == "size" and rows and "tmax" in rows[0]:
+        ordered = sorted(rows, key=lambda r: (-r["tmax"], -r["total"], r["k"]))
+    elif sort in ("total_tokens", "size"):
         ordered = sorted(rows, key=lambda r: (-r["total"], -r["occ"], r["k"]))
     else:
         ordered = sorted(rows, key=lambda r: (-r["occ"], -r["total"], r["k"]))
@@ -283,7 +285,7 @@ def get_session_hotspots(
     db: OrmSession, session_id: str, *, group: str = "block", scope: str = "conversation",
     conversation: str | None = None, sort: str = "total_tokens", category: str | None = None,
     block_type: str | None = None, source: str | None = None, in_context: str = "all",
-    limit: int = 25, offset: int = 0,
+    limit: int = 25, offset: int = 0, min_occurrences: int = 0,
 ) -> dict | None:
     """The ranking described in plans/archive/hot-spots.md; None when the session does not exist."""
     if db.get(Session, session_id) is None:
@@ -291,7 +293,7 @@ def get_session_hotspots(
     aggregate = _aggregate(db, session_id, group, scope, conversation, category, block_type, source)
     resolved, total = aggregate.resolved, aggregate.total
     last_position = len(resolved.requests) - 1
-    page, total_rows = _page(aggregate, sort, in_context, limit, offset)
+    page, total_rows = _page(aggregate, sort, in_context, limit, offset, min_occurrences)
     pointers = [
         unpack_latest(r["latest_key"])[1] if group != "source" else unpack_latest(r["largest_key"])[1]
         for r in page

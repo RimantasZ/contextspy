@@ -31,7 +31,7 @@ import { SessionLineage } from '../components/SessionLineage';
 import { SessionConversationSequences } from '../components/SessionConversationSequences';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { HotSpots, HOTSPOT_URL_PARAMS } from '../components/hotspots/HotSpots';
-import { ToolTree, TOOL_TREE_URL_PARAMS } from '../components/toolTree/ToolTree';
+import { ToolsView, TOOL_TREE_URL_PARAMS } from '../components/toolTree/ToolsView';
 import type jsPDF from 'jspdf';
 
 
@@ -445,7 +445,7 @@ export default function SessionDetail() {
       </div>
 
       {view === 'tools' ? (
-        <ToolTree sessionId={s.id} />
+        <ToolsView sessionId={s.id} />
       ) : view === 'hotspots' ? (
         <HotSpots sessionId={s.id} />
       ) : view === 'lineage' ? (
