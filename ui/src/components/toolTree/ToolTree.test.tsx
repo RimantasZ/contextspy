@@ -149,7 +149,7 @@ describe('ToolTree', () => {
     const api = mockApi(defaultHandler)
     renderView()
     await screen.findByText('Bash')
-    await userEvent.click(screen.getByRole('button', { name: 'Total' }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort by' }), 'total')
     await waitFor(() => expect(api.calls('/tool-tree').some((u) => u.searchParams.get('sort') === 'total')).toBe(true))
     expect(screen.getByTestId('location').textContent).toContain('sort=total')
   })

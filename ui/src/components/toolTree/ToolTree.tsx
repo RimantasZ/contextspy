@@ -6,7 +6,6 @@ import { sessionsApi } from '../../api/client'
 import type { ToolTreePage, ToolTreeParams, ToolTreeRow, ToolTreeScope, ToolTreeSort } from '../../api/client'
 import { useToolTree } from '../../api/hooks'
 import { BLOCK_VISUALS, visualForType } from '../../lib/blockVisuals'
-import { SegmentedControl } from '../ui/SegmentedControl'
 import { Tree } from '../ui/Tree'
 import type { TreeItem } from '../ui/Tree'
 import { barPercent } from '../hotspots/labelFit'
@@ -107,14 +106,14 @@ function RowContent({ item, selected }: { item: RowItem; selected: boolean }) {
         {row.kind === 'result' && row.content_purged && <span title="The text is no longer stored" className="app-badge">purged</span>}
         {row.kind === 'result' && row.preview && <span className="hidden min-w-0 truncate font-mono text-xs text-[var(--text-muted)] xl:inline">{row.preview}</span>}
       </span>
-      <span className="w-14 shrink-0 text-right text-xs tabular-nums text-[var(--text-muted)]" title={`${fmt(row.occurrence_count)} occurrences`}>
+      <span className="w-16 shrink-0 pl-2 text-right text-xs tabular-nums text-[var(--text-muted)]" title={`${fmt(row.occurrence_count)} occurrences`}>
         {row.kind === 'nocalls' ? '' : fmt(row.occurrence_count)}
       </span>
-      <span className="w-16 shrink-0 text-right text-xs tabular-nums text-[var(--text-muted)]" title={row.size_tokens == null ? undefined : `${fmt(row.size_tokens)} tokens each`}>
+      <span className="w-20 shrink-0 pl-2 text-right text-xs tabular-nums text-[var(--text-muted)]" title={row.size_tokens == null ? undefined : `${fmt(row.size_tokens)} tokens each`}>
         {row.size_tokens == null ? '' : fmt(row.size_tokens)}
       </span>
       {/* The "No calls" marker only states a fact: its tokens are the definition's, already counted above it. */}
-      <span className="w-20 shrink-0 text-right tabular-nums font-semibold" title={row.kind === 'nocalls' ? undefined : `${fmt(row.total_tokens)} tokens in total`}>
+      <span className="w-28 shrink-0 pl-2 text-right tabular-nums font-semibold" title={row.kind === 'nocalls' ? undefined : `${fmt(row.total_tokens)} tokens in total`}>
         {row.kind === 'nocalls' ? '' : fmt(row.total_tokens)}
       </span>
       {row.kind === 'nocalls' ? <span aria-hidden className="hidden h-1.5 w-16 shrink-0 sm:block" /> : (
@@ -263,9 +262,15 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, retrie
               <option value={WHOLE_SESSION}>Whole session</option>
             </select>
           </label>
-          <SegmentedControl label="Sort by" value={sort}
-            options={[{ value: 'occurrences', label: 'Occurrences' }, { value: 'size', label: 'Size' }, { value: 'total', label: 'Total' }]}
-            onChange={(value) => update({ sort: value === 'occurrences' ? null : value })} />
+          <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            Sort by
+            <select aria-label="Sort by" className="app-field min-h-8 py-1 text-xs" value={sort}
+              onChange={(event) => update({ sort: event.target.value === 'occurrences' ? null : event.target.value })}>
+              <option value="occurrences">Occurrences</option>
+              <option value="size">Size</option>
+              <option value="total">Total</option>
+            </select>
+          </label>
           <button type="button" aria-pressed={unusedOnly} className={`app-button min-h-8 py-1 text-xs ${unusedOnly ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : ''}`}
             onClick={() => update({ unused: unusedOnly ? null : '1' })}>Unused only</button>
         </div>
@@ -306,9 +311,9 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, retrie
               <>
                 <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-muted)] py-1 pl-8 pr-2 text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
                   <span className="flex-1">Tool · source · invocation · result</span>
-                  <span className="w-14 text-right">{sort === 'occurrences' ? 'Occ ▾' : 'Occ'}</span>
-                  <span className="w-16 text-right">{sort === 'size' ? 'Size ▾' : 'Size'}</span>
-                  <span className="w-20 text-right">{sort === 'total' ? 'Total ▾' : 'Total'}</span>
+                  <span className="w-16 pl-2 text-right">{sort === 'occurrences' ? 'Occ ▾' : 'Occ'}</span>
+                  <span className="w-20 pl-2 text-right">{sort === 'size' ? 'Size ▾' : 'Size'}</span>
+                  <span className="w-28 pl-2 text-right">{sort === 'total' ? 'Total ▾' : 'Total'}</span>
                   <span aria-hidden className="hidden w-16 sm:block" />
                 </div>
                 <Tree<Item>
