@@ -84,7 +84,8 @@ export default function SessionDetail() {
   const conversationCount = mode === 'fragments' ? lineage.data?.conversation_count : conversations.data?.conversation_count;
   const stats = useStatsSession(id ?? '');
   const timeline = useTimeline(id, bucket);
-  const trend = useSessionTrend(id);
+  // only the Summary view shows the chart, and it needs the (slow, on long sessions) conversation analysis
+  const trend = useSessionTrend(view === 'summary' ? id : undefined);
   const trendMetric = searchParams.get('metric') ?? '';
   function setTrendMetric(value: string) {
     const next = new URLSearchParams(searchParams);

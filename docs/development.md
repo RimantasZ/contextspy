@@ -306,6 +306,15 @@ key). Rules to keep when changing it:
 - Conversation membership comes from `block_occurrence_service.scope_for_session`, shared with the block
   "Present in" panel; it is cached per session (60 s, measured from the end of the build).
 
+### Conversation analysis cache
+
+`db/session_lineage_service.py` keeps built lineage graphs in-process: at most `CACHE_ENTRY_LIMIT` (4) entries and
+`CACHE_BYTES_LIMIT` (48 MB of *serialized* size; the Python objects of a 10.4 MB graph measured about 33 MB). A graph
+over the limit is served but not retained. Both the evidence fingerprint and the build are **single-flight**
+(`_single_flight`): callers that ask while it is being computed wait for the owner; if the owner fails, a waiter
+retries itself; a transaction that has written evidence neither waits nor serves others. Only the Summary view of the
+session page requests the trend chart, which needs the same graph.
+
 ### Tool tree queries
 
 `db/tool_tree_service.py` builds the tool tree (`GET /api/sessions/{id}/tool-tree`, `.../children`) the same way:

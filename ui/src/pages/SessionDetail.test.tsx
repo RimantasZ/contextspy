@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { describe, expect, it, vi } from 'vitest'
 import SessionDetail from './SessionDetail'
 
+const trendFor = vi.hoisted(() => vi.fn())
 vi.mock('../api/hooks', () => ({
   useSessions: () => ({ data: undefined }),
   useReopenSession: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
@@ -12,7 +13,7 @@ vi.mock('../api/hooks', () => ({
   useSessionConversations: (_id: string, enabled: boolean) => ({ isLoading: false, data: enabled ? { conversation_count: 1 } : undefined }),
   useStatsSession: () => ({ data: undefined }),
   useTimeline: () => ({ data: undefined, isLoading: false }),
-  useSessionTrend: () => ({ data: undefined, isLoading: false }),
+  useSessionTrend: (id: string | undefined) => { trendFor(id); return { data: undefined, isLoading: false } },
   useRequests: () => ({ data: undefined }),
   useToolStats: () => ({ data: undefined }),
   useEndSession: () => ({ mutate: vi.fn(), isPending: false }),
@@ -43,6 +44,22 @@ function Location() {
 }
 
 describe('Session Detail conversation modes', () => {
+  it.each(['tools', 'hotspots', 'lineage'])('does not ask for the trend chart on the %s view', (view) => {
+    trendFor.mockClear()
+    render(<MemoryRouter initialEntries={[`/sessions/s1?view=${view}`]}>
+      <Routes><Route path="/sessions/:id" element={<SessionDetail />} /></Routes>
+    </MemoryRouter>)
+    expect(trendFor.mock.calls.every(([id]) => id === undefined)).toBe(true)
+  })
+
+  it('asks for the trend chart on the Summary view', () => {
+    trendFor.mockClear()
+    render(<MemoryRouter initialEntries={['/sessions/s1']}>
+      <Routes><Route path="/sessions/:id" element={<SessionDetail />} /></Routes>
+    </MemoryRouter>)
+    expect(trendFor).toHaveBeenCalledWith('s1')
+  })
+
   it('opens legacy lineage links as sequences and preserves unrelated parameters and history', async () => {
     render(<MemoryRouter initialEntries={['/sessions/s1?view=lineage&source=overview']}>
       <Routes><Route path="/sessions/:id" element={<><Location /><SessionDetail /></>} /></Routes>

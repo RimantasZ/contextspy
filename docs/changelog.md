@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Faster first load of long sessions:** requests that need the conversation analysis at the same time now share
+  one run (before, each ran its own, doubling or tripling the wait), the session page loads the trend chart only on
+  **Summary**, and larger analyses stay cached (up to 48 MB, was 12 MB; the server may use more memory).
 - **Fixed:** the Hot spots **Block type** filter could take many minutes on long sessions (14 minutes for tool calls
   on a 4,000-request session); it now takes well under a second.
 - **Tools view** on the session page ([#81](https://github.com/RimantasZ/contextspy/issues/81)): tabs listing the
