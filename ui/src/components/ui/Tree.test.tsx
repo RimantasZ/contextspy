@@ -36,6 +36,20 @@ describe('Tree', () => {
     expect(screen.getByRole('treeitem', { name: 'A1' }).getAttribute('aria-level')).toBe('2')
   })
 
+  it('expands and collapses a node on a double click and leaves leaves alone', async () => {
+    const onSelect = vi.fn()
+    render(<Harness onSelect={onSelect} />)
+    const a = screen.getByRole('treeitem', { name: /^(Expand |Collapse )?A$/ })
+    await userEvent.dblClick(a)
+    expect(screen.getByRole('treeitem', { name: 'A1' })).toBeTruthy()
+    expect(a.getAttribute('aria-selected')).toBe('true')                   // the first click still selects
+    await userEvent.dblClick(screen.getByRole('treeitem', { name: /^(Expand |Collapse )?A$/ }))
+    expect(screen.queryByRole('treeitem', { name: 'A1' })).toBeNull()
+    await userEvent.dblClick(screen.getByRole('treeitem', { name: 'B' }))  // a leaf: nothing to toggle
+    expect(screen.queryByRole('treeitem', { name: 'A1' })).toBeNull()
+    expect(screen.getByRole('treeitem', { name: 'B' }).getAttribute('aria-selected')).toBe('true')
+  })
+
   it('selects on click and keeps one tab stop', async () => {
     const onSelect = vi.fn()
     render(<Harness onSelect={onSelect} />)

@@ -121,6 +121,20 @@ describe('ToolTree', () => {
     expect(screen.getByRole('treeitem', { name: /result · x1/ }).getAttribute('aria-level')).toBe('4')
   })
 
+  it('expands and collapses a node on a double click', async () => {
+    const api = mockApi(defaultHandler)
+    renderView()
+    const bash = await screen.findByRole('treeitem', { name: /Bash/ })
+    await userEvent.dblClick(bash)
+    await screen.findByText('bash:git')
+    expect(api.calls('/children')).toHaveLength(1)
+    await userEvent.dblClick(screen.getAllByRole('treeitem', { name: /Bash/ })[0])
+    await waitFor(() => expect(screen.queryByText('bash:git')).toBeNull())
+    await userEvent.dblClick(screen.getAllByRole('treeitem', { name: /Bash/ })[0])
+    await screen.findByText('bash:git')
+    expect(api.calls('/children')).toHaveLength(1)  // the loaded level is reused
+  })
+
   it('shows an explicit No calls node for an unused tool', async () => {
     mockApi(defaultHandler)
     renderView()

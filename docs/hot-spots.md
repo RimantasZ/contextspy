@@ -66,6 +66,8 @@ what they cost, as an expandable tree: **tool → source → invocation → resu
   in one conversation and used in another) and counts visible blocks only: calls dropped by compaction or hidden by a
   partial request are not seen.
 - **Unlinked results:** results whose call is not in the scope (partial context) are listed apart, not dropped.
+- **Expanding:** click the arrow or double-click a row to expand or collapse it; the arrow keys work too (Right/Left
+  expand and collapse, Up/Down move, Enter selects).
 - **Sort by:** occurrences (default), size or total, at every level. Long lists show the first 50 and an
   *other (k more)* row with its token total.
 - **Scope:** one conversation or the whole session; a session with one conversation opens on the whole session.

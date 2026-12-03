@@ -17,7 +17,7 @@ export interface TreeItem {
  * A generic, accessible tree over a flat list of visible items (ARIA `tree`, roving tabindex).
  *
  * Keys: Up/Down move, Home/End jump, Right expands (or enters the first child), Left collapses (or goes to the
- * parent), Enter/Space select. Selection, expansion and loading are controlled by the caller, so the same
+ * parent), Enter/Space select; a double click on a row expands or collapses it. Selection, expansion and loading are controlled by the caller, so the same
  * component serves lazily loaded trees.
  */
 export function Tree<T extends TreeItem>({ items, label, selectedKey, revealKey, onSelect, onToggle, renderItem }: {
@@ -85,6 +85,8 @@ export function Tree<T extends TreeItem>({ items, label, selectedKey, revealKey,
             onFocus={(event) => { if (event.target === event.currentTarget) setFocusKey(item.key) }}
             onKeyDown={(event) => onKeyDown(event, item, index)}
             onClick={() => { if (item.selectable !== false) onSelect(item) }}
+            onDoubleClick={() => { if (item.expandable) onToggle(item) }}
+            onMouseDown={(event) => { if (event.detail > 1) event.preventDefault() }}  // no word selection on a double click
             className={`flex cursor-default items-center gap-1 border-b border-[var(--border)] py-0.5 pr-2 outline-none last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] ${
               selected ? 'bg-[var(--surface-selected)]' : 'hover:bg-[var(--surface-hover)]'
             }`}
@@ -93,6 +95,7 @@ export function Tree<T extends TreeItem>({ items, label, selectedKey, revealKey,
             {item.expandable ? (
               <button type="button" tabIndex={-1} aria-label={item.expanded ? 'Collapse' : 'Expand'}
                 onClick={(event) => { event.stopPropagation(); onToggle(item) }}
+                onDoubleClick={(event) => event.stopPropagation()}
                 className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] text-[var(--text-muted)] hover:bg-[var(--surface-muted)]">
                 <span aria-hidden className="inline-block transition-transform duration-150" style={{ transform: item.expanded ? 'rotate(90deg)' : 'none' }}>▸</span>
               </button>
