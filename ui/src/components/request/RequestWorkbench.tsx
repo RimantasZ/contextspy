@@ -4,13 +4,13 @@ import { useContextDiff, useRequestBlocks } from '../../api/hooks'
 import type { ArrangementPreset } from '../../lib/blockArrangement'
 import { ARRANGEMENT_PRESETS, buildWorkbenchBlockModel } from '../../lib/blockArrangement'
 import type { BlockVisual } from '../../lib/blockVisuals'
-import { BLOCK_VISUALS, visualOf } from '../../lib/blockVisuals'
+import { visualOf } from '../../lib/blockVisuals'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { SearchableContentViewer } from '../ui/SearchableContentViewer'
+import { BlockContent } from './BlockContent'
 import { BlockInspector } from './BlockInspector'
 import { BlockLegend } from './BlockLegend'
 import { BlockToolbar } from './BlockToolbar'
-import { mediaItems } from '../../lib/media'
 import type { ShowMode } from './BlockToolbar'
 import { CompactBlockMap } from './CompactBlockMap'
 import { ProportionalBlockMap } from './ProportionalBlockMap'
@@ -240,22 +240,7 @@ export function RequestWorkbench({ request, activeDirection, onDirectionChange, 
                 </div>
                 <BlockLegend blocks={visibleBlocks} />
               </div>
-              {selected && (
-                <SearchableContentViewer
-                  key={selected.id}
-                  title={`${BLOCK_VISUALS[visualOf(selected)].label} content`}
-                  content={selected.content_purged ? null : selected.content}
-                  emptyMessage={selected.content_purged
-                    ? 'Content was purged, but its structure and token count are retained.'
-                    : 'No content was captured for this structural block.'}
-                  maxHeight={420}
-                  tokenHighlight={selected.attrs?.media_only !== true}
-                  note={mediaItems(selected).length === 0 ? undefined
-                    : selected.attrs?.media_only === true
-                      ? 'The line below stands in for the binary data, which is not stored as block content.'
-                      : 'Image tokens are estimated and not highlighted; bracketed lines stand in for binary data.'}
-                />
-              )}
+              {selected && <BlockContent key={selected.id} block={selected} />}
             </div>
             <BlockInspector block={selected} blocks={allBlocks} onJump={jumpTo} onClear={() => select(null)} requestId={request.id} onOpenOccurrence={onOpenOccurrence} onShowInToolTree={onShowInToolTree} />
           </div>

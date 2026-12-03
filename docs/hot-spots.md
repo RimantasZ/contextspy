@@ -69,8 +69,10 @@ what they cost, as an expandable tree: **tool → source → invocation → resu
 - **Sort by:** occurrences (default), size or total, at every level. Long lists show the first 50 and an
   *other (k more)* row with its token total.
 - **Scope:** one conversation or the whole session; a session with one conversation opens on the whole session.
-- **Details panel:** select a node for its facts, the text of its latest occurrence, where it is carried, and
-  **Open in request**.
+- **Details panel (right):** select a node for its facts, where it is carried, and **Open in request**. For a
+  definition, call or result, **View contents** scrolls down to the **Block contents** panel below the tree: the
+  same content viewer Request detail shows for a selected block (search, structured/plain/token views, copy) for the
+  node's latest occurrence. **Back to tree** there scrolls back to the selected node.
 - **From a request:** select a tool definition, call or result on a request page and choose **Show in tool tree**:
   the tree opens with that node expanded and selected (`?view=tools&node=...` in the URL, so a reload keeps it).
 

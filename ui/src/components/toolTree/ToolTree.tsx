@@ -10,6 +10,7 @@ import { Tree } from '../ui/Tree'
 import type { TreeItem } from '../ui/Tree'
 import { barPercent } from '../hotspots/labelFit'
 import { KIND_LABELS, ToolTreeInfo } from './ToolTreeInfo'
+import { ToolTreeContents } from './ToolTreeContents'
 
 /** URL parameters this view owns (the session view parameters stay untouched). */
 export const TOOL_TREE_URL_PARAMS = ['scope', 'conversation', 'sort', 'node', 'block', 'request', 'unused'] as const
@@ -246,6 +247,18 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, retrie
   const scopeLabel = data?.scope === 'session' ? 'the whole session' : `conversation ${data?.conversations.find((c) => c.selected)?.code ?? ''}`.trim()
   const summary = data?.summary
 
+  // The contents panel sits below the tree: "View contents" scrolls down to it, "Back to tree" up to the selected node.
+  const contentsRef = useRef<HTMLDivElement>(null)
+  const treeRef = useRef<HTMLDivElement>(null)
+  const hasContents = selectedRow != null && selectedRow.latest?.request_id != null
+    && (selectedRow.kind === 'definition' || selectedRow.kind === 'invocation' || selectedRow.kind === 'result')
+  const viewContents = useCallback(() => contentsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), [])
+  const backToTree = useCallback(() => {
+    const element = [...(treeRef.current?.querySelectorAll<HTMLElement>('[data-tree-key]') ?? [])].find((e) => e.dataset.treeKey === nodeParam)
+    element?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    element?.focus({ preventScroll: true })
+  }, [nodeParam])
+
   return (
     <section aria-label="Tool tree" className="min-w-0 space-y-4">
       <div className="panel space-y-3">
@@ -302,7 +315,7 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, retrie
 
       {data && (
         <div className={`grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] ${query.isFetching ? 'opacity-70' : ''}`}>
-          <div className="surface min-w-0 overflow-hidden rounded-lg border border-[var(--border)]">
+          <div ref={treeRef} className="surface min-w-0 overflow-hidden rounded-lg border border-[var(--border)]">
             {data.rows.length === 0 ? (
               <p className="px-4 py-8 text-center text-sm text-[var(--text-muted)]">
                 {unusedOnly ? 'Every tool was called in this scope.' : 'No tool definitions, calls or results in this scope. Some providers (for example Ollama) do not report tool blocks.'}
@@ -333,8 +346,14 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, retrie
               </>
             )}
           </div>
-          <ToolTreeInfo row={selectedRow} scopeLabel={scopeLabel}
+          <ToolTreeInfo row={selectedRow} scopeLabel={scopeLabel} onViewContents={hasContents ? viewContents : undefined}
             onOpenRequest={(at) => navigate(`/requests/${at.request_id}?block=${at.block_id}`)} />
+        </div>
+      )}
+
+      {data && hasContents && selectedRow && (
+        <div ref={contentsRef} className="scroll-mt-4">
+          <ToolTreeContents key={selectedRow.key} row={selectedRow} onBackToTree={backToTree} />
         </div>
       )}
     </section>

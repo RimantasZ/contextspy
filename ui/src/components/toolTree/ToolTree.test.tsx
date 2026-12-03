@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ToolTreePage, ToolTreeResponse, ToolTreeRow } from '../../api/client'
+import { makeBlock } from '../../test/fixtures'
 import { ToolTree } from './ToolTree'
 
 type ToolTreeFocus = NonNullable<ToolTreeResponse['focus']>
@@ -72,13 +73,13 @@ function renderView(initial = '/sessions/s1?view=tools') {
 
 type Handler = (url: URL) => ToolTreeResponse | ToolTreePage | null
 
-function mockApi(handler: Handler) {
+function mockApi(handler: Handler, blocks: ReturnType<typeof makeBlock>[] = []) {
   const urls: URL[] = []
   const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = new URL(String(input), 'http://localhost')
     urls.push(url)
     const body = url.pathname.endsWith('/tool-tree') || url.pathname.endsWith('/tool-tree/children') ? handler(url)
-      : url.pathname.endsWith('/blocks') ? { blocks: [] } : null
+      : url.pathname.endsWith('/blocks') ? { blocks, token_totals: {} } : null
     return body ? new Response(JSON.stringify(body), { status: 200 }) : new Response('{}', { status: 404 })
   })
   return { spy, urls, calls: (suffix: string) => urls.filter((u) => u.pathname.endsWith(suffix)) }
@@ -190,6 +191,53 @@ describe('ToolTree', () => {
     mockApi(() => null)
     renderView()
     await screen.findByRole('alert')
+  })
+})
+
+describe('ToolTree contents panel', () => {
+  const FOUND_RESULT = {
+    found: true as const, node: 'res:Bash|c1|x1', path: ['tool:Bash', 'src:Bash|bash:git', 'inv:Bash|c1', 'res:Bash|c1|x1'],
+    chain: [CHILDREN['tool:Bash'], CHILDREN['src:Bash|bash:git'], CHILDREN['inv:Bash|c1']],
+  }
+  const BLOCK = makeBlock({ id: 90, block_type: 'tool_result', tool_name: 'Bash', content: 'ALPHA-BRAVO output' })
+
+  function lastScrolled(spy: { mock: { contexts: unknown[] } }): HTMLElement {
+    return spy.mock.contexts[spy.mock.contexts.length - 1] as HTMLElement
+  }
+
+  it('shows the text once, in a panel below the tree, and not in the side panel', async () => {
+    mockApi((url) => (url.pathname.endsWith('/children') ? null : tree({ focus: FOUND_RESULT })), [BLOCK])
+    renderView('/sessions/s1?view=tools&block=90&request=r4')
+    const contents = await screen.findByRole('region', { name: 'Block contents' })
+    await within(contents).findByText(/ALPHA-BRAVO output/)
+    expect(screen.getAllByText(/ALPHA-BRAVO output/)).toHaveLength(1)
+    expect(within(contents).getByRole('region', { name: 'Tool result content' })).toBeTruthy()  // Request detail's viewer
+    const side = screen.getByRole('complementary', { name: 'Tool tree details' })
+    expect(within(side).queryByRole('region', { name: /content/ })).toBeNull()
+    // the panel follows the tree in the page
+    const tree_ = screen.getByRole('tree', { name: 'Tools' })
+    expect(tree_.compareDocumentPosition(contents) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('View contents scrolls to the panel and Back to tree scrolls to the selected node', async () => {
+    mockApi((url) => (url.pathname.endsWith('/children') ? null : tree({ focus: FOUND_RESULT })), [BLOCK])
+    renderView('/sessions/s1?view=tools&block=90&request=r4')
+    const contents = await screen.findByRole('region', { name: 'Block contents' })
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    await userEvent.click(screen.getByRole('button', { name: 'View contents' }))
+    expect(lastScrolled(scroll).contains(contents)).toBe(true)
+    await userEvent.click(within(contents).getByRole('button', { name: 'Back to tree' }))
+    const node = lastScrolled(scroll)
+    expect(node.dataset.treeKey).toBe('res:Bash|c1|x1')
+    expect(document.activeElement).toBe(node)
+  })
+
+  it('offers neither for nodes that are not blocks', async () => {
+    mockApi(defaultHandler)
+    renderView()
+    await userEvent.click(await screen.findByRole('treeitem', { name: /Bash/ }))
+    expect(screen.queryByRole('button', { name: 'View contents' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Block contents' })).toBeNull()
   })
 })
 

@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react'
-import { useRequestBlocks } from '../../api/hooks'
 import type { OccurrenceEntry, ToolTreeRow } from '../../api/client'
-import { SearchableContentViewer } from '../ui/SearchableContentViewer'
 import { BlockOccurrences } from '../request/BlockOccurrences'
 
 export const KIND_LABELS: Record<ToolTreeRow['kind'], string> = {
@@ -31,30 +29,13 @@ function seen(first: number | null, last: number | null): string {
   return f === l ? f : `${f}–${l}`
 }
 
-/** The text of the node's latest occurrence, read from the blocks of that request (the same data Request detail shows). */
-function NodeContent({ row }: { row: ToolTreeRow }) {
-  const at = row.latest
-  const query = useRequestBlocks(at?.request_id ?? '', !!at?.request_id)
-  if (!at?.request_id) return null
-  if (query.isLoading) return <p className="text-xs text-[var(--text-muted)]">Loading content…</p>
-  const block = query.data?.blocks.find((candidate) => candidate.id === at.block_id)
-  if (!block) return <p className="text-xs text-[var(--text-muted)]">The latest occurrence could not be loaded.</p>
-  return (
-    <SearchableContentViewer
-      key={`${at.request_id}:${block.id}`}
-      title={`${KIND_LABELS[row.kind]} content`}
-      content={block.content_purged ? null : block.content}
-      emptyMessage={block.content_purged ? 'The text was removed when the session was archived. Sizes and totals are kept.' : 'No content was captured.'}
-      maxHeight={320}
-    />
-  )
-}
-
 /** The side panel of the tool tree: facts about the selected node, its content, and where it is carried. */
-export function ToolTreeInfo({ row, scopeLabel, onOpenRequest }: {
+export function ToolTreeInfo({ row, scopeLabel, onOpenRequest, onViewContents }: {
   row: ToolTreeRow | null
   scopeLabel: string
   onOpenRequest: (at: { request_id: string; block_id: number }) => void
+  /** Scrolls to the contents panel below the tree; offered for nodes that are blocks. */
+  onViewContents?: () => void
 }) {
   if (!row) {
     return (
@@ -103,13 +84,19 @@ export function ToolTreeInfo({ row, scopeLabel, onOpenRequest }: {
       </dl>
 
       {latest && row.kind !== 'nocalls' && (
-        <button type="button" className="app-button min-h-8 w-full py-1 text-xs" onClick={() => onOpenRequest(latest)}
-          aria-label={`Open the latest request carrying ${row.label}`}>
-          Open in request #{row.latest?.session_seq ?? '—'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {isBlock && onViewContents && (
+            <button type="button" className="app-button-primary min-h-8 flex-1 rounded-md px-3 py-1 text-xs font-medium" onClick={onViewContents}>
+              View contents
+            </button>
+          )}
+          <button type="button" className="app-button min-h-8 flex-1 py-1 text-xs" onClick={() => onOpenRequest(latest)}
+            aria-label={`Open the latest request carrying ${row.label}`}>
+            Open in request #{row.latest?.session_seq ?? '—'}
+          </button>
+        </div>
       )}
 
-      {isBlock && latest && <NodeContent key={row.key} row={row} />}
       {isBlock && latest && (
         <BlockOccurrences key={row.key} requestId={latest.request_id} blockId={latest.block_id} onOpen={open} />
       )}
