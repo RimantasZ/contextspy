@@ -43,6 +43,7 @@ function mockApi(requestOverrides: Partial<ReturnType<typeof makeRequest>> = {})
       { source_request_id: 'a', target_request_id: 'e', relation_type: 'context_continuation', certainty: 'exact', confidence: 1 },
       { source_request_id: 'e', target_request_id: 'f', relation_type: 'context_continuation', certainty: 'exact', confidence: 1 },
       { source_request_id: 'e', target_request_id: 'g', relation_type: 'context_continuation', certainty: 'exact', confidence: 1 }] })
+    if (/\/sessions\/s1$/.test(url)) return json({ session: { id: 's1', name: 'Refactor day', status: 'ended' }, stats: {} })
     const request = /\/requests\/(a|b|c|e|f|h)$/.exec(url)
     if (request) return json({ request: makeRequest({ id: request[1], session_id: 's1', ...requestOverrides }) })
     return new Response('{}', { status: 404 })
@@ -192,6 +193,15 @@ describe('RequestDetail block selection in the URL', () => {
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/requests/a?block=1'))
     const selected = await screen.findByRole('button', { name: /System.*position 1/i })
     await waitFor(() => expect(selected.getAttribute('aria-pressed')).toBe('true'))
+  })
+})
+
+describe('RequestDetail session tile', () => {
+  it('links the top summary to the session of the request', async () => {
+    mockApi()
+    renderPage('/requests/b')
+    const link = await screen.findByRole('link', { name: 'Refactor day' })
+    expect(link.getAttribute('href')).toBe('/sessions/s1')
   })
 })
 
