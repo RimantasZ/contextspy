@@ -1,6 +1,6 @@
 # What's New
 
-## Unreleased
+## 0.7.1
 
 - **Tools view** on the session page ([#81](https://github.com/RimantasZ/contextspy/issues/81)): a tree of every tool
   with its calls and their results, showing the size of each block and the tokens it adds up to over all the requests
