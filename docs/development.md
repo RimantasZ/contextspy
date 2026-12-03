@@ -314,8 +314,10 @@ every node. Rules to keep:
 - Identity is the content hash; input blocks only; a call and its results share the invocation of the **call hash**
   (the same call text twice is one invocation, its results with different hashes stay separate children).
 - The tool level is keyed by `tool_name`, never by `source_key` (a definition keeps the baseline `tool:<name>` while
-  calls carry the parsed key, e.g. `bash:git`). The source level is hidden when a tool has one source and it equals
-  the baseline key; the node keys stay the same, so deep links do not change.
+  calls carry the parsed key, e.g. `bash:git`). The source level is shown only with `sources=true` (the UI's *Show
+  sources*), and even then not for a tool with one source equal to the baseline key. Hidden source nodes still exist
+  (`Node.hidden`, listed by `children`), keys and totals do not change, `path_to` skips them, and a focus on a hidden
+  source key resolves to its tool. `sources` is part of the cache key.
 - A tool with definitions and no call in the scope is `unused` and gets a `nocalls:<tool>` node; results without a
   call (outside the window, partial fidelity) go to an `unlinked:<tool>` group and do not make a tool "used".
 - The built tree is cached in-process for 60 s (database, session, request count, scope, conversation); sorting,

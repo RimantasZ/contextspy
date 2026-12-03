@@ -27,7 +27,7 @@ vi.mock('../components/hotspots/HotSpots', () => ({
 }))
 vi.mock('../components/toolTree/ToolTree', () => ({
   ToolTree: ({ sessionId }: { sessionId: string }) => <p>Tool tree of {sessionId}</p>,
-  TOOL_TREE_URL_PARAMS: ['scope', 'conversation', 'sort', 'node', 'block', 'request', 'unused'],
+  TOOL_TREE_URL_PARAMS: ['scope', 'conversation', 'sort', 'node', 'block', 'request', 'unused', 'sources'],
 }))
 vi.mock('../components/SessionTrendChart', () => ({
   SessionTrendChart: ({ metricId, onMetricChange }: { metricId: string; onMetricChange: (id: string) => void }) => (

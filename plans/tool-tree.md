@@ -188,6 +188,7 @@ Everything below was built and run on 2026-12-02; nothing is committed (the user
 7. An invocation's `request_count` sums the requests of its calls per source: only when one call text ran under two sources can it exceed the distinct count (not examined on real data).
 8. The Block contents panel fetches the blocks of the selected node's latest request (the query Request detail already uses); on very large requests that is the heaviest part of selecting a block node.
 9. The Tools view's sort control is a dropdown (not the segmented control), and the Size column comes before Occurrences (user, 2026-12-03).
+10. **Show sources toggle (user, 2026-12-03), supersedes the plan's "hide the source level only for a single baseline source":** the source level is **off by default** (`sources=true` / `?sources=1` turns it on); off, every tool lists its invocations directly beside its definition and an invocation whose source is a program shows it as a badge. Keys, totals and sorting are unchanged; a focus on a source key resolves to its tool; `sources` is part of the cache key and of the view's remount key. The single-baseline rule still applies when the toggle is on.
 
 **Measurements (work item 5).** Option 1 (read-time link) was timed on a **read-only open of the 2026-11-25 backup snapshot** of the author's database (the live database was not touched). Two sessions, session scope, SQLite page cache warm unless stated; Hot spots block grouping measured in the same state:
 

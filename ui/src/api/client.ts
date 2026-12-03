@@ -559,6 +559,8 @@ export interface ToolTreeParams {
   focus_block?: number | null
   focus_node?: string | null
   unused_only?: boolean
+  /** Show the source level (off: invocations sit directly under their tool). */
+  sources?: boolean
 }
 
 export interface OccurrenceRequests {

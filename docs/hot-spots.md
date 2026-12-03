@@ -57,8 +57,10 @@ what they cost, as an expandable tree: **tool → source → invocation → resu
 - **Size and total:** every row shows the **size** of one distinct block and its **total**, the tokens summed over
   every request that carries it (a 12,000-token definition sent with 54 requests has a total of 648,000). Groups have
   a total only. An *invocation* is a call with all its results; a *tool* adds its definition to all its invocations.
-- **Source level:** the program a call ran (`bash:git`, `exec:rg`, ...) comes from the call; results inherit it.
-  The level is not shown for a tool whose calls all have the plain tool key (`Read`).
+- **Show sources (off by default):** switched off, every tool lists its calls directly beside its definition, and a
+  call that ran a program (`bash:git`, `exec:rg`, ...) carries that name as a small badge. Switched on, calls are
+  grouped under a node per program; results inherit the program of their call. Totals are the same either way, and a
+  tool whose calls all have the plain tool key (`Read`) never shows the level.
 - **Definition:** sits beside the sources. If a definition changed during the session there is one entry per version.
 - **Tools never called:** a tool whose definition was sent but that has no call in the scope shows an **unused** badge
   and a **No calls in this scope** node: its definition tokens were carried for nothing. A line above the tree

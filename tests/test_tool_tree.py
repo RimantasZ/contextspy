@@ -59,6 +59,17 @@ def test_a_single_baseline_source_is_hidden_and_a_multi_source_tool_shows_the_le
     assert not tree.nodes["src:Single|bash:git"].hidden
 
 
+def test_show_sources_false_hides_the_level_for_every_tool_and_keeps_totals():
+    leaves = ([_leaf("Bash", "dB", 2, 100)], [_leaf("Bash", "a", 1, 5, source="bash:git"), _leaf("Bash", "b", 1, 5, source="bash:sed")],
+              [_leaf("Bash", "x", 1, 40, call_hash="a")])
+    shown, flat = tt.build_tree(*leaves), tt.build_tree(*leaves, show_sources=False)
+    assert shown.nodes["tool:Bash"].sortable == ["src:Bash|bash:git", "src:Bash|bash:sed"]
+    assert flat.nodes["tool:Bash"].sortable == ["inv:Bash|a", "inv:Bash|b"]
+    assert flat.path_to("res:Bash|a|x") == ["tool:Bash", "inv:Bash|a", "res:Bash|a|x"]
+    assert flat.nodes["tool:Bash"].total_tokens == shown.nodes["tool:Bash"].total_tokens == 200 + 45 + 5
+    assert flat.nodes["inv:Bash|a"].source_key == "bash:git"
+
+
 def test_definition_versions_and_a_definition_never_sits_under_a_source():
     tree = tt.build_tree([_leaf("Bash", "d1", 2, 100), _leaf("Bash", "d2", 3, 110)],
                          [_leaf("Bash", "c", 1, 5, source="bash:git")], [])
@@ -200,8 +211,8 @@ def _by_key(rows):
     return {row["key"]: row for row in rows}
 
 
-def _children(db, node, **kw):
-    return service.get_tool_tree_children(db, "s1", node, scope="session", **kw)
+def _children(db, node, sources=True, **kw):
+    return service.get_tool_tree_children(db, "s1", node, scope="session", sources=sources, **kw)
 
 
 # --------------------------------------------------------------------------- service numbers
@@ -235,6 +246,30 @@ def test_levels_below_a_tool(db):
     res = _children(db, "inv:Bash|c1")["rows"][0]
     assert (res["key"], res["size_tokens"], res["occurrence_count"], res["total_tokens"]) == ("res:Bash|c1|x1", 200, 3, 600)
     assert res["preview"] == "3 files changed"
+
+
+def test_without_sources_every_tool_lists_its_invocations_directly(db):
+    _scenario(db)
+    default = service.get_tool_tree(db, "s1", scope="session")                       # off by default
+    shown = service.get_tool_tree(db, "s1", scope="session", sources=True)
+    assert [(r["key"], r["total_tokens"]) for r in default["rows"]] == [(r["key"], r["total_tokens"]) for r in shown["rows"]]
+    flat = _children(db, "tool:Bash", sources=False)["rows"]
+    assert [r["key"] for r in flat] == ["def:Bash|dB", "unlinked:Bash", "inv:Bash|c1", "inv:Bash|c2"]   # no source nodes
+    assert {r["key"]: r["source_key"] for r in flat if r["kind"] == "invocation"} == {"inv:Bash|c1": "bash:git", "inv:Bash|c2": "bash:sed"}
+    assert next(r for r in flat if r["key"] == "inv:Bash|c1")["total_tokens"] == 630                    # unchanged
+    assert [r["key"] for r in _children(db, "tool:Bash", sources=True)["rows"]][2:] == ["src:Bash|bash:git", "src:Bash|bash:sed"]
+    assert service.get_tool_tree_children(db, "s1", "src:Bash|bash:git", scope="session") is not None  # the node still exists
+
+
+def test_focus_without_sources_skips_the_hidden_level_and_a_source_key_resolves_to_its_tool(db):
+    ids = _scenario(db)
+    f = service.get_tool_tree(db, "s1", scope="session", focus_block=ids["c1r3"])["focus"]
+    assert f["path"] == ["tool:Bash", "inv:Bash|c1"] and [level["parent"] for level in f["chain"]] == ["tool:Bash"]
+    assert "inv:Bash|c1" in [r["key"] for r in f["chain"][0]["rows"]]
+    by_source = service.get_tool_tree(db, "s1", scope="session", focus_node="src:Bash|bash:git")["focus"]
+    assert by_source["found"] and by_source["node"] == "tool:Bash"                  # a saved ?node= of a hidden level
+    shown = service.get_tool_tree(db, "s1", scope="session", focus_node="src:Bash|bash:git", sources=True)["focus"]
+    assert shown["node"] == "src:Bash|bash:git"
 
 
 def test_single_baseline_tool_lists_invocations_directly_and_merges_the_same_call(db):
@@ -366,7 +401,7 @@ def test_auto_scope_is_the_whole_session_when_there_is_one_conversation(db):
 
 def test_focus_for_each_block_type(db):
     ids = _scenario(db)
-    focus = lambda block, **kw: service.get_tool_tree(db, "s1", scope="session", focus_block=block, **kw)["focus"]  # noqa: E731
+    focus = lambda block, **kw: service.get_tool_tree(db, "s1", scope="session", focus_block=block, sources=True, **kw)["focus"]  # noqa: E731
     f = focus(ids["dBr4"])
     assert f["found"] and f["node"] == "def:Bash|dB" and f["path"] == ["tool:Bash", "def:Bash|dB"]
     f = focus(ids["c1r3"])
@@ -507,6 +542,8 @@ def test_sorting_paging_and_focus_reuse_one_built_tree(db, monkeypatch):
     assert len(builds) == 2
     service.get_tool_tree(db, "s1", scope="conversation")  # another scope is another entry
     assert len(builds) == 3
+    service.get_tool_tree(db, "s1", scope="conversation", sources=True)  # and so is showing the sources
+    assert len(builds) == 4
 
 
 # --------------------------------------------------------------------------- endpoint
@@ -534,7 +571,10 @@ def test_endpoints_return_the_tree_children_and_focus(client):
     body = client.get("/api/sessions/s1/tool-tree").json()
     assert body["scope"] == "session" and [r["key"] for r in body["rows"]][0] == "tool:Bash"
     children = client.get("/api/sessions/s1/tool-tree/children", params={"node": "tool:Bash", "scope": "session"}).json()
-    assert children["rows"][0]["key"] == "def:Bash|dB"
+    assert [r["key"] for r in children["rows"]][2:] == ["inv:Bash|c1", "inv:Bash|c2"]       # sources are off by default
+    with_sources = client.get("/api/sessions/s1/tool-tree/children",
+                              params={"node": "tool:Bash", "scope": "session", "sources": "true"}).json()
+    assert with_sources["rows"][2]["key"] == "src:Bash|bash:git"
     focused = client.get("/api/sessions/s1/tool-tree", params={"scope": "session", "focus_block": client.ids["x1r2"]}).json()
     assert focused["focus"]["node"] == "res:Bash|c1|x1"
     assert json.dumps(focused)  # serialisable

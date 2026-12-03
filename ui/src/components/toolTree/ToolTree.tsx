@@ -13,7 +13,7 @@ import { KIND_LABELS, ToolTreeInfo } from './ToolTreeInfo'
 import { ToolTreeContents } from './ToolTreeContents'
 
 /** URL parameters this view owns (the session view parameters stay untouched). */
-export const TOOL_TREE_URL_PARAMS = ['scope', 'conversation', 'sort', 'node', 'block', 'request', 'unused'] as const
+export const TOOL_TREE_URL_PARAMS = ['scope', 'conversation', 'sort', 'node', 'block', 'request', 'unused', 'sources'] as const
 
 const SORTS: ToolTreeSort[] = ['occurrences', 'size', 'total']
 const WHOLE_SESSION = '__session'
@@ -103,6 +103,9 @@ function RowContent({ item, selected }: { item: RowItem; selected: boolean }) {
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <span className={`truncate ${row.kind === 'invocation' && row.preview ? 'font-mono text-xs' : ''} ${row.kind === 'nocalls' ? 'italic text-[var(--text-muted)]' : ''}`}
           title={row.preview ? `${row.label}\n${row.preview}` : row.label}>{name}</span>
+        {row.kind === 'invocation' && item.parentKey?.startsWith('tool:') && row.source_key && !/^(tool|mcp):/.test(row.source_key) && (
+          <span title="The program this call ran" className="app-badge font-mono">{row.source_key}</span>
+        )}
         {row.unused && <span title="Never called in this scope: its definition is carried for nothing" className="app-badge status-warning">unused</span>}
         {row.kind === 'result' && row.content_purged && <span title="The text is no longer stored" className="app-badge">purged</span>}
         {row.kind === 'result' && row.preview && <span className="hidden min-w-0 truncate font-mono text-xs text-[var(--text-muted)] xl:inline">{row.preview}</span>}
@@ -143,11 +146,12 @@ interface BodyProps {
   conversation: string | null
   sort: ToolTreeSort
   unusedOnly: boolean
+  showSources: boolean
   /** Survives the remount a scope change causes: a deep link retries the scope hint only once. */
   retried: MutableRefObject<boolean>
 }
 
-function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, retried }: BodyProps) {
+function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSources, retried }: BodyProps) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -166,9 +170,9 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, retrie
   const [message, setMessage] = useState<string | null>(null)
 
   const params = useMemo<ToolTreeParams>(() => ({
-    scope, conversation: scope === 'conversation' ? conversation : null, sort, limit: rootLimit, unused_only: unusedOnly,
+    scope, conversation: scope === 'conversation' ? conversation : null, sort, limit: rootLimit, unused_only: unusedOnly, sources: showSources,
     focus_block: focus && 'block' in focus ? focus.block : null, focus_node: focus && 'node' in focus ? focus.node : null,
-  }), [scope, conversation, sort, rootLimit, unusedOnly, focus])
+  }), [scope, conversation, sort, rootLimit, unusedOnly, showSources, focus])
   const query = useToolTree(sessionId, params)
   const data = query.data
 
@@ -213,10 +217,10 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, retrie
     : { scope: 'conversation' as const, conversation: selectedConversation }), [data?.scope, selectedConversation])
 
   const fetchPage = useCallback((parent: string, offset: number) => queryClient.fetchQuery({
-    queryKey: ['session', sessionId, 'tool-tree-children', parent, effective, sort, offset],
-    queryFn: () => sessionsApi.toolTreeChildren(sessionId, parent, { ...effective, sort, offset, limit: PAGE_SIZE }),
+    queryKey: ['session', sessionId, 'tool-tree-children', parent, effective, sort, showSources, offset],
+    queryFn: () => sessionsApi.toolTreeChildren(sessionId, parent, { ...effective, sort, offset, limit: PAGE_SIZE, sources: showSources }),
     staleTime: 30_000,
-  }), [queryClient, sessionId, effective, sort])
+  }), [queryClient, sessionId, effective, sort, showSources])
 
   const load = useCallback(async (key: string, offset = 0) => {
     setLoading((current) => new Set(current).add(key))
@@ -286,6 +290,9 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, retrie
           </label>
           <button type="button" aria-pressed={unusedOnly} className={`app-button min-h-8 py-1 text-xs ${unusedOnly ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : ''}`}
             onClick={() => update({ unused: unusedOnly ? null : '1' })}>Unused only</button>
+          <button type="button" aria-pressed={showSources} className={`app-button min-h-8 py-1 text-xs ${showSources ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : ''}`}
+            title="Group the calls of each tool by the program they ran (bash:git, exec:rg, ...)"
+            onClick={() => update({ sources: showSources ? null : '1' })}>Show sources</button>
         </div>
         {summary && (
           <div className="space-y-1 text-xs text-[var(--text-muted)]">
@@ -372,9 +379,10 @@ export function ToolTree({ sessionId }: { sessionId: string }) {
   const scopeParam = searchParams.get('scope')
   const scope: ToolTreeScope = conversation ? 'conversation' : scopeParam === 'session' ? 'session' : scopeParam === 'conversation' ? 'conversation' : 'auto'
   const unusedOnly = searchParams.get('unused') === '1'
+  const showSources = searchParams.get('sources') === '1'
   // A new scope or sort order starts from a fresh tree (the selected node is re-expanded from ?node=).
   return (
-    <ToolTreeBody key={[scope, conversation ?? '', sort, unusedOnly].join('|')} sessionId={sessionId} scope={scope}
-      conversation={conversation} sort={sort} unusedOnly={unusedOnly} retried={retried} />
+    <ToolTreeBody key={[scope, conversation ?? '', sort, unusedOnly, showSources].join('|')} sessionId={sessionId} scope={scope}
+      conversation={conversation} sort={sort} unusedOnly={unusedOnly} showSources={showSources} retried={retried} />
   )
 }

@@ -152,8 +152,13 @@ class ToolTree:
         return {"tools": len(unused), "tokens": sum(n.total_tokens for n in unused)}
 
 
-def build_tree(definitions: Iterable[Leaf], calls: Iterable[Leaf], results: Iterable[Leaf]) -> ToolTree:
-    """Roll the leaf groups up into the tree (see the module docstring and plans/tool-tree.md)."""
+def build_tree(
+    definitions: Iterable[Leaf], calls: Iterable[Leaf], results: Iterable[Leaf], *, show_sources: bool = True,
+) -> ToolTree:
+    """Roll the leaf groups up into the tree (see the module docstring and plans/tool-tree.md).
+
+    ``show_sources=False`` hides the source level everywhere: every tool lists its invocations directly (the node keys
+    and the totals do not change)."""
     tree = ToolTree()
     nodes = tree.nodes
 
@@ -256,7 +261,7 @@ def build_tree(definitions: Iterable[Leaf], calls: Iterable[Leaf], results: Iter
         by_tool_inv.setdefault(node.tool, {}).setdefault(node.source_key or "", []).append(node)
     for tool, per_source in by_tool_inv.items():
         root = tool_node(tool)
-        hide = len(per_source) == 1 and next(iter(per_source)) == baseline_source_key(tool)
+        hide = not show_sources or (len(per_source) == 1 and next(iter(per_source)) == baseline_source_key(tool))
         for source, members in per_source.items():
             src = Node(source_node_key(tool, source), KIND_SOURCE, source, root.key, tool, source_key=source, hidden=hide)
             nodes[src.key] = src

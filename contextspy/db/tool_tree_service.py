@@ -121,7 +121,7 @@ def _leaf(row: Any, *, source_key: str | None = None, call_hash: str | None = No
     )
 
 
-def _build(db: OrmSession, session_id: str, scope: str, conversation: str | None) -> _Built:
+def _build(db: OrmSession, session_id: str, scope: str, conversation: str | None, sources: bool) -> _Built:
     resolved = _resolve_scope(db, session_id, scope, conversation)
     fidelity: dict[str, int] = {}
     for request in resolved.requests:
@@ -140,21 +140,21 @@ def _build(db: OrmSession, session_id: str, scope: str, conversation: str | None
     finally:
         _drop_temp(db)
     return _Built(
-        resolved, build_tree(definitions, calls, results), fidelity, visible,
+        resolved, build_tree(definitions, calls, results, show_sources=sources), fidelity, visible,
         {request.request_id: position for position, request in enumerate(resolved.requests)},
     )
 
 
-def _built(db: OrmSession, session_id: str, scope: str, conversation: str | None) -> _Built:
+def _built(db: OrmSession, session_id: str, scope: str, conversation: str | None, sources: bool) -> _Built:
     request_count = db.execute(
         select(func.count()).select_from(Request).where(Request.session_id == session_id)
     ).scalar() or 0
-    key = (db.get_bind(), session_id, request_count, scope, conversation)
+    key = (db.get_bind(), session_id, request_count, scope, conversation, sources)
     with _cache_lock:
         cached = _cache.get(key)
         if cached is not None and cached[0] > time.monotonic():
             return cached[1]
-    built = _build(db, session_id, scope, conversation)
+    built = _build(db, session_id, scope, conversation, sources)
     now = time.monotonic()  # after the build: a build slower than the TTL must still be reused
     with _cache_lock:
         for old in [k for k in _cache if k[:2] == key[:2] and k[2] != request_count]:
@@ -271,6 +271,8 @@ def _focus_key(db: OrmSession, block: BlockRecord) -> str | None:
 
 def _focus_path(db: OrmSession, built: _Built, key: str, sort: str, limit: int) -> dict:
     tree = built.tree
+    while tree.nodes[key].hidden and tree.nodes[key].parent is not None:
+        key = tree.nodes[key].parent  # a source level that is not shown: focus the tool it belongs to
     path = tree.path_to(key)
     chain = []
     for index, parent in enumerate([None] + path[:-1]):
@@ -301,17 +303,18 @@ def _focus_block(db: OrmSession, session_id: str, built: _Built, block_id: int, 
 def get_tool_tree(
     db: OrmSession, session_id: str, *, scope: str = "auto", conversation: str | None = None,
     sort: str = "occurrences", limit: int = DEFAULT_LIMIT, focus_block: int | None = None,
-    focus_node: str | None = None, unused_only: bool = False,
+    focus_node: str | None = None, unused_only: bool = False, sources: bool = False,
 ) -> dict | None:
     """The tools of a scope with their totals (and the deep-link focus); None when the session does not exist.
 
+    ``sources`` shows the source level (off by default: invocations then sit directly under their tool).
     ``focus_block`` (a block id, from Request detail) or ``focus_node`` (a node key, from a reload) adds the path to
     expand; a focus overrides ``unused_only``, because the focused tool must be in the first level."""
     if db.get(Session, session_id) is None:
         return None
     if sort not in SORTS:
         raise ValueError(f"unknown sort: {sort}")
-    built = _built(db, session_id, scope, conversation)
+    built = _built(db, session_id, scope, conversation, sources)
     focus = None
     if focus_block is not None:
         focus = _focus_block(db, session_id, built, focus_block, sort, limit)
@@ -348,14 +351,14 @@ def get_tool_tree(
 
 def get_tool_tree_children(
     db: OrmSession, session_id: str, node: str, *, scope: str = "auto", conversation: str | None = None,
-    sort: str = "occurrences", offset: int = 0, limit: int = DEFAULT_LIMIT,
+    sort: str = "occurrences", offset: int = 0, limit: int = DEFAULT_LIMIT, sources: bool = False,
 ) -> dict | None:
     """One page of a node's children; None when the session or the node does not exist."""
     if db.get(Session, session_id) is None:
         return None
     if sort not in SORTS:
         raise ValueError(f"unknown sort: {sort}")
-    built = _built(db, session_id, scope, conversation)
+    built = _built(db, session_id, scope, conversation, sources)
     if node not in built.tree.nodes:
         return None
     return _page(db, built, node, sort, offset, limit)

@@ -105,7 +105,7 @@ describe('ToolTree', () => {
 
   it('loads children lazily, level by level, with the session scope the server picked', async () => {
     const api = mockApi(defaultHandler)
-    renderView()
+    renderView('/sessions/s1?view=tools&sources=1')
     await screen.findByText('Bash')
     expect(api.calls('/children')).toHaveLength(0)
     await userEvent.click(screen.getAllByRole('button', { name: 'Expand' })[0])
@@ -123,7 +123,7 @@ describe('ToolTree', () => {
 
   it('expands and collapses a node on a double click', async () => {
     const api = mockApi(defaultHandler)
-    renderView()
+    renderView('/sessions/s1?view=tools&sources=1')
     const bash = await screen.findByRole('treeitem', { name: /Bash/ })
     await userEvent.dblClick(bash)
     await screen.findByText('bash:git')
@@ -133,6 +133,32 @@ describe('ToolTree', () => {
     await userEvent.dblClick(screen.getAllByRole('treeitem', { name: /Bash/ })[0])
     await screen.findByText('bash:git')
     expect(api.calls('/children')).toHaveLength(1)  // the loaded level is reused
+  })
+
+  it('hides the source level by default and shows it from the "Show sources" toggle', async () => {
+    const INV2 = row({ ...INV, key: 'inv:Bash|c2', label: 'call · c2', source_key: 'bash:sed', total_tokens: 116, preview: 'sed -n 1,5p a.py', child_count: 0 })
+    const api = mockApi((url) => {
+      if (!url.pathname.endsWith('/children')) return tree()
+      return url.searchParams.get('sources') === 'true'
+        ? CHILDREN['tool:Bash'] : page('tool:Bash', [DEF, { ...INV, child_count: 0 }, INV2])
+    })
+    renderView()
+    const toggle = await screen.findByRole('button', { name: 'Show sources' })
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Expand' }))[0])
+    await screen.findByText('sed -n 1,5p a.py')                          // invocations directly under the tool
+    expect(screen.queryByText('bash:git', { selector: '.truncate' })).toBeNull()
+    expect(screen.getByText('bash:sed', { selector: '.app-badge' })).toBeTruthy()   // the program stays visible as a badge
+    expect(api.calls('/tool-tree')[0].searchParams.get('sources')).toBeNull()
+    expect(api.calls('/children')[0].searchParams.get('sources')).toBeNull()
+
+    await userEvent.click(toggle)
+    expect(screen.getByTestId('location').textContent).toContain('sources=1')
+    expect(screen.getByRole('button', { name: 'Show sources' }).getAttribute('aria-pressed')).toBe('true')
+    await waitFor(() => expect(api.calls('/tool-tree').some((u) => u.searchParams.get('sources') === 'true')).toBe(true))
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Expand' }))[0])
+    await screen.findByText('bash:git', { selector: '.truncate' })        // the source node is back
+    expect(api.calls('/children').slice(-1)[0]?.searchParams.get('sources')).toBe('true')
   })
 
   it('shows an explicit No calls node for an unused tool', async () => {
@@ -186,7 +212,7 @@ describe('ToolTree', () => {
       if (!url.pathname.endsWith('/children')) return tree()
       return url.searchParams.get('offset') === '2' ? second : first
     })
-    renderView()
+    renderView('/sessions/s1?view=tools&sources=1')
     await userEvent.click((await screen.findAllByRole('button', { name: 'Expand' }))[0])
     await screen.findByText('other (2 more) · 55 tokens')
     await userEvent.click(screen.getByRole('button', { name: 'Show more' }))
