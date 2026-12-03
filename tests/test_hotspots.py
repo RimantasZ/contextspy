@@ -389,6 +389,37 @@ def test_aggregation_drives_from_the_scope_table_and_not_the_content_hash_index(
         assert not any("idx_blocks_content_hash" in line or line.startswith("SCAN b") for line in plan), plan
 
 
+def _create_the_type_index_last(db):
+    """SQLite breaks a tie between two equally good indexes by their creation order, which ``create_all`` does not fix.
+    Existing databases created ``idx_blocks_type`` after ``idx_blocks_request``: pin that, the adverse order."""
+    db.execute(text("DROP INDEX idx_blocks_type"))
+    db.execute(text("CREATE INDEX idx_blocks_type ON blocks (block_type)"))
+
+
+@pytest.mark.parametrize("filters", [
+    {}, {"category": "x"}, {"block_type": "tool_result"}, {"source": "tool:Read"}, {"block_type": "tool_call", "source": "tool:Read"},
+])
+@pytest.mark.parametrize("analyzed", [False, True])
+def test_every_filter_still_looks_blocks_up_by_request(db, filters, analyzed):
+    """Without ANALYZE (as in real databases) SQLite preferred idx_blocks_type for a block type filter, which walks every
+    block of that type once per request of the scope: minutes instead of milliseconds on a long session."""
+    _chain(db, 30)
+    for index in range(1, 31):
+        for position in range(40):
+            _block(db, f"r{index}", f"h{position % 25}-{index % 3}", tokens=7, position=position, source_key="tool:Read")
+    _create_the_type_index_last(db)
+    if analyzed:
+        db.execute(text("ANALYZE"))
+    scope = occurrences.scope_for_session(db, "s1", "session")
+    for group in service.GROUPS:
+        service._load_scope(db, scope)
+        sql, params = service.aggregate_select(group, **filters)
+        plan = [row[3] for row in db.execute(text(f"EXPLAIN QUERY PLAN {sql}"), params)]
+        service._drop_temp(db)
+        assert plan[0].startswith("SCAN s"), plan
+        assert any("SEARCH b USING INDEX idx_blocks_request" in line for line in plan), plan
+
+
 def test_statement_count_is_constant_as_requests_grow(db):
     _chain(db, 60)
     for index in range(1, 61):

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fixed:** the Hot spots **Block type** filter could take many minutes on long sessions (14 minutes for tool calls
+  on a 4,000-request session); it now takes well under a second.
 - **Tools view** on the session page ([#81](https://github.com/RimantasZ/contextspy/issues/81)): tabs listing the
   distinct tool definitions, calls and results with size, occurrences and total, and a call tree of every tool
   with its calls and their results, showing the size of each block and the tokens it adds up to over all the requests

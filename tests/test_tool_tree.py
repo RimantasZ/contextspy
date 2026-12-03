@@ -488,7 +488,9 @@ def test_the_scope_table_is_the_outer_loop(db):
         for position in range(40):
             _block(db, f"r{index}", "tool_result", f"h{position % 25}-{index % 3}", tokens=7, tool="Read",
                    call_id=f"t{position}", source="tool:Read")
-    db.execute(text("ANALYZE"))
+    # no ANALYZE (real databases have no statistics), and the type index created last, as in existing databases
+    db.execute(text("DROP INDEX idx_blocks_type"))
+    db.execute(text("CREATE INDEX idx_blocks_type ON blocks (block_type)"))
     scope = occurrences.scope_for_session(db, "s1", "session")
     service._load_scope(db, scope)
     plan = [row[3] for row in db.execute(text(f"EXPLAIN QUERY PLAN {service.MATERIALISE_SQL}"))]

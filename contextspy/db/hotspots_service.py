@@ -77,7 +77,8 @@ def aggregate_select(group: str, *, category: str | None = None, block_type: str
         conditions.append("b.category = :category")
         params["category"] = category
     if block_type:
-        conditions.append("b.block_type = :block_type")
+        # The unary + keeps SQLite off idx_blocks_type: it would walk every block of the type once per request.
+        conditions.append("+b.block_type = :block_type")
         params["block_type"] = block_type
     if source:
         conditions.append("COALESCE(b.source_key, 'unknown') = :source")

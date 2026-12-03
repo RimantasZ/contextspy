@@ -200,6 +200,8 @@ Everything below was built and run on 2026-12-02; nothing is committed (the user
 
 Conversation scope: 2.1-2.2 s (4,032) and 0.22 s (673) with the membership already built. The build is therefore within about 1.7x of the Hot spots block grouping and equal on the smaller session; **Option 1 is acceptable and Option 2 (`blocks.call_hash`) is not needed now**. The first-call figure is dominated by reading the file and by the conversation membership, the same cost Hot spots and Conversations pay.
 
+**Table tabs performance (found by the user, fixed 2026-12-03).** The tabs (Hot spots block ranking with `block_type`) took minutes on a long session: SQLite chose `idx_blocks_type` for the inner loop. The defect was already in the Hot spots **Block type** filter; the tabs exposed it, and they were shipped without being timed on real data. Fix: `+b.block_type = :block_type` in `aggregate_select` (no schema change). On the read-only 2026-11-25 backup snapshot, 4,032 requests: tool definitions 105-110 s -> 0.24 s, tool calls 842 s -> 0.38 s, tool results (original not timed) -> 0.39 s; 673 requests: about 0.3 s each; cached sort changes 1-2 ms. Not included: the first load of a session still builds the conversation membership (23-34 s cold on the 4,032-request session, cached afterwards; issue #68 area).
+
 **Not done / not verified**
 - **Not seen in a browser** (no manual or screenshot check of the layout, light/dark themes, or the Request detail -> Tools jump); only jsdom tests ran.
 - No screenshot in the docs or README; no link from the session overview's tool summary (planned for later, user decision 2026-12-02).
