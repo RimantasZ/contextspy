@@ -19,7 +19,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from contextspy.api.websocket import ConnectionManager
-from contextspy.db import crud, hotspots_service, session_archive
+from contextspy.db import crud, hotspots_service, session_archive, tool_tree_service
 from contextspy.db.database import get_db
 
 router = APIRouter(tags=["sessions"])
@@ -176,6 +176,51 @@ def get_session_hotspots(
         )
     if result is None:
         raise HTTPException(status_code=404, detail="Session not found")
+    return result
+
+
+@router.get("/sessions/{session_id}/tool-tree")
+def get_session_tool_tree(
+    session_id: str,
+    scope: str = Query(default="auto", pattern="^(auto|conversation|session)$"),
+    conversation: str | None = Query(default=None, max_length=512),
+    sort: str = Query(default="occurrences", pattern="^(occurrences|size|total)$"),
+    limit: int = Query(default=tool_tree_service.DEFAULT_LIMIT, ge=1, le=tool_tree_service.MAX_LIMIT),
+    focus_block: int | None = Query(default=None, ge=1),
+    focus_node: str | None = Query(default=None, max_length=1024),
+    unused_only: bool = False,
+    sources: bool = False,
+):
+    """The tools of a conversation (or the whole session) with size and carried-over totals; ``focus_block`` adds the deep-link path."""
+    with get_db() as db:
+        result = tool_tree_service.get_tool_tree(
+            db, session_id, scope=scope, conversation=conversation, sort=sort, limit=limit, focus_block=focus_block,
+            focus_node=focus_node, unused_only=unused_only, sources=sources,
+        )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return result
+
+
+@router.get("/sessions/{session_id}/tool-tree/children")
+def get_session_tool_tree_children(
+    session_id: str,
+    node: str = Query(max_length=1024),
+    scope: str = Query(default="auto", pattern="^(auto|conversation|session)$"),
+    conversation: str | None = Query(default=None, max_length=512),
+    sort: str = Query(default="occurrences", pattern="^(occurrences|size|total)$"),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=tool_tree_service.DEFAULT_LIMIT, ge=1, le=tool_tree_service.MAX_LIMIT),
+    sources: bool = False,
+):
+    """One page of the children of a tool tree node."""
+    with get_db() as db:
+        result = tool_tree_service.get_tool_tree_children(
+            db, session_id, node, scope=scope, conversation=conversation, sort=sort, offset=offset, limit=limit,
+            sources=sources,
+        )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Session or node not found")
     return result
 
 

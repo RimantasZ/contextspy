@@ -483,6 +483,86 @@ export type SessionHotspots =
   | (HotspotsResponseBase & { group: 'source'; rows: SourceHotspotRow[] })
   | (HotspotsResponseBase & { group: 'file'; rows: FileHotspotRow[] })
 
+export type ToolTreeSort = 'occurrences' | 'size' | 'total'
+export type ToolTreeScope = 'auto' | 'conversation' | 'session'
+type ToolTreeKind =
+  | 'tool' | 'source' | 'definitions' | 'definition' | 'nocalls' | 'unlinked' | 'invocation' | 'result'
+
+interface ToolTreeOccurrence {
+  request_id: string | null
+  block_id: number
+  session_seq: number | null
+}
+
+export interface ToolTreeRow {
+  key: string
+  kind: ToolTreeKind
+  label: string
+  tool_name: string
+  source_key: string | null
+  /** Tokens of one distinct block; null for groups (tool, source, ...). */
+  size_tokens: number | null
+  occurrence_count: number
+  request_count: number | null
+  /** Accumulated tokens over every occurrence (carried-over cost). */
+  total_tokens: number
+  share_pct: number
+  child_count: number
+  unused: boolean
+  first_seen_session_seq: number | null
+  last_seen_session_seq: number | null
+  latest: ToolTreeOccurrence | null
+  preview: string | null
+  content_purged: boolean
+}
+
+/** One page of the children of a node (``parent`` null = the tools). */
+export interface ToolTreePage {
+  parent: string | null
+  rows: ToolTreeRow[]
+  total_rows: number
+  has_more: boolean
+  /** What the rows after this page add up to: the "other (k more)" row. */
+  remaining: { count: number; total_tokens: number; occurrences: number }
+}
+
+type ToolTreeFocus =
+  | { found: true; node: string; path: string[]; chain: ToolTreePage[] }
+  | {
+      found: false
+      reason: 'block_not_found' | 'not_a_tool_block' | 'outside_scope' | 'not_in_tree'
+      scope_hint?: { scope: 'conversation' | 'session'; conversation: string | null }
+    }
+
+export interface ToolTreeResponse extends Omit<ToolTreePage, 'parent'> {
+  scope: 'conversation' | 'session'
+  requested_scope: ToolTreeScope
+  scope_note: 'conversation_unavailable' | 'auxiliary_request' | null
+  sort: ToolTreeSort
+  conversations: { key: string; code: string | null; request_count: number; selected: boolean }[]
+  summary: {
+    scope_request_count: number
+    visible_tokens_total: number
+    tool_tokens_total: number
+    tool_count: number
+    fidelity_counts: Record<string, number>
+    unused: { tools: number; tokens: number }
+  }
+  focus: ToolTreeFocus | null
+}
+
+export interface ToolTreeParams {
+  scope?: ToolTreeScope
+  conversation?: string | null
+  sort?: ToolTreeSort
+  limit?: number
+  focus_block?: number | null
+  focus_node?: string | null
+  unused_only?: boolean
+  /** Show the source level (off: invocations sit directly under their tool). */
+  sources?: boolean
+}
+
 export interface OccurrenceRequests {
   scope: OccurrenceScope | 'request'
   requests: OccurrenceEntry[]
@@ -647,6 +727,14 @@ export interface ProxyStatus {
 
 // ---- Session API ----------------------------------------------------------
 
+function queryString(params: object): string {
+  const qs = new URLSearchParams()
+  for (const [name, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '' && value !== false) qs.set(name, String(value))
+  }
+  return qs.toString()
+}
+
 export const sessionsApi = {
   trend: (id: string) => apiFetch<SessionTrend>(`/sessions/${id}/trend`),
   list: () => apiFetch<{ sessions: Session[] }>('/sessions'),
@@ -674,6 +762,10 @@ export const sessionsApi = {
     }
     return apiFetch<SessionHotspots>(`/sessions/${id}/hotspots?${qs}`)
   },
+  toolTree: (id: string, params: ToolTreeParams) =>
+    apiFetch<ToolTreeResponse>(`/sessions/${id}/tool-tree?${queryString(params)}`),
+  toolTreeChildren: (id: string, node: string, params: Omit<ToolTreeParams, 'focus_block' | 'focus_node' | 'unused_only'> & { offset?: number }) =>
+    apiFetch<ToolTreePage>(`/sessions/${id}/tool-tree/children?${queryString({ ...params, node })}`),
   rename: (id: string, name: string) =>
     apiFetch<{ session: Session }>(`/sessions/${id}`, {
       method: 'PATCH',

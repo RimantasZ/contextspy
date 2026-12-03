@@ -31,6 +31,7 @@ import { SessionLineage } from '../components/SessionLineage';
 import { SessionConversationSequences } from '../components/SessionConversationSequences';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { HotSpots, HOTSPOT_URL_PARAMS } from '../components/hotspots/HotSpots';
+import { ToolTree, TOOL_TREE_URL_PARAMS } from '../components/toolTree/ToolTree';
 import type jsPDF from 'jspdf';
 
 
@@ -60,7 +61,7 @@ export default function SessionDetail() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const viewParam = searchParams.get('view');
-  const view: 'summary' | 'lineage' | 'hotspots' = viewParam === 'lineage' || viewParam === 'hotspots' ? viewParam : 'summary';
+  const view: 'summary' | 'lineage' | 'hotspots' | 'tools' = viewParam === 'lineage' || viewParam === 'hotspots' || viewParam === 'tools' ? viewParam : 'summary';
   const mode: 'conversations' | 'fragments' = searchParams.get('mode') === 'fragments' ? 'fragments' : 'conversations';
   const conversationKey = searchParams.get('conversation');
   const conversationLayout: 'sequence' | 'conversations' = conversationKey || searchParams.get('layout') === 'conversations' ? 'conversations' : 'sequence';
@@ -428,20 +429,24 @@ export default function SessionDetail() {
             { value: 'summary', label: 'Summary' },
             { value: 'lineage', label: 'Conversations', count: conversationCount },
             { value: 'hotspots', label: 'Hot spots' },
+            { value: 'tools', label: 'Tools' },
           ]}
           onChange={(nextView) => {
-            if (nextView === 'hotspots' && view === 'hotspots') return
+            if ((nextView === 'hotspots' || nextView === 'tools') && view === nextView) return
             const next = new URLSearchParams(searchParams)
-            for (const name of HOTSPOT_URL_PARAMS) next.delete(name)  // each view starts from its own defaults
+            for (const name of [...HOTSPOT_URL_PARAMS, ...TOOL_TREE_URL_PARAMS]) next.delete(name)  // each view starts from its own defaults
             if (nextView === 'lineage') next.set('view', 'lineage')
             else if (nextView === 'hotspots') { next.set('view', 'hotspots'); next.delete('mode'); next.delete('layout') }
+            else if (nextView === 'tools') { next.set('view', 'tools'); next.delete('mode'); next.delete('layout') }
             else { next.delete('view'); next.delete('mode') }
             setSearchParams(next)
           }}
         />
       </div>
 
-      {view === 'hotspots' ? (
+      {view === 'tools' ? (
+        <ToolTree sessionId={s.id} />
+      ) : view === 'hotspots' ? (
         <HotSpots sessionId={s.id} />
       ) : view === 'lineage' ? (
         <div className="min-w-0">

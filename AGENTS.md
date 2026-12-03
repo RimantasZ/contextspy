@@ -144,7 +144,7 @@ Forgetting step 2 means existing requests silently never get the new derived dat
 ### Frontend
 `ui/src/` — React + react-router + @tanstack/react-query + recharts + Tailwind. Data comes through
 `api/client.ts` (REST) and `api/useWebSocket.ts` (live updates). Pages live in `pages/`
-(Dashboard, Requests, RequestDetail, Sessions, SessionDetail, Settings). `SessionDetail` has three views (Summary, Conversations, Hot spots; `?view=`); Hot spots lives in `components/hotspots/`. The main request-detail
+(Dashboard, Requests, RequestDetail, Sessions, SessionDetail, Settings). `SessionDetail` has four views (Summary, Conversations, Hot spots, Tools; `?view=`); Hot spots lives in `components/hotspots/` and the tool tree in `components/toolTree/` (built on the generic `components/ui/Tree.tsx`; `db/tool_tree_service.py` must keep the scope table as outer loop, see docs/development.md "Tool tree queries"). The main request-detail
 surface is `components/request/RequestWorkbench.tsx`, backed by compact/relative-size block maps,
 a persistent inspector, and searchable content viewer. `ToolTreemap` and `ToolBreakdown` provide
 share-of-total and exact-value tool views; semantic light/dark theme tokens live in `index.css`.

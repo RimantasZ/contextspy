@@ -17,6 +17,10 @@ const blocksFor: Record<string, ReturnType<typeof makeBlock>[]> = {
     makeBlock({ id: 12, position: 1, block_type: 'user_message', content: 'next question' }),
   ],
   c: [makeBlock({ id: 21, position: 0, block_type: 'user_message', content: 'side request' })],
+  h: [
+    makeBlock({ id: 31, position: 0, block_type: 'user_message', content: 'run it' }),
+    makeBlock({ id: 32, position: 1, block_type: 'tool_call', tool_name: 'Bash', tool_call_id: 't1', content: '{"command":"ls"}' }),
+  ],
 }
 
 function mockApi(requestOverrides: Partial<ReturnType<typeof makeRequest>> = {}) {
@@ -29,7 +33,7 @@ function mockApi(requestOverrides: Partial<ReturnType<typeof makeRequest>> = {})
       { request_id: 'a', block_id: 1, position: 0, session_seq: 33, conversation_code: 'C1', token_count: 10, context_fidelity: 'complete', is_current: false },
       { request_id: 'b', block_id: 12, position: 1, session_seq: 34, conversation_code: 'C1', token_count: 10, context_fidelity: 'complete', is_current: true },
     ] }))
-    const blocks = /\/requests\/(a|b|c|e|f)\/blocks/.exec(url)
+    const blocks = /\/requests\/(a|b|c|e|f|h)\/blocks/.exec(url)
     if (blocks) return json({ session_seq: 1, blocks: (blocksFor[blocks[1]] ?? blocksFor.c), token_totals: {} })
     if (url.includes('/tools')) return json({ tools: [] })
     if (url.includes('/lineage/revision')) return json({ revision: '1' })
@@ -39,7 +43,8 @@ function mockApi(requestOverrides: Partial<ReturnType<typeof makeRequest>> = {})
       { source_request_id: 'a', target_request_id: 'e', relation_type: 'context_continuation', certainty: 'exact', confidence: 1 },
       { source_request_id: 'e', target_request_id: 'f', relation_type: 'context_continuation', certainty: 'exact', confidence: 1 },
       { source_request_id: 'e', target_request_id: 'g', relation_type: 'context_continuation', certainty: 'exact', confidence: 1 }] })
-    const request = /\/requests\/(a|b|c|e|f)$/.exec(url)
+    if (/\/sessions\/s1$/.test(url)) return json({ session: { id: 's1', name: 'Refactor day', status: 'ended' }, stats: {} })
+    const request = /\/requests\/(a|b|c|e|f|h)$/.exec(url)
     if (request) return json({ request: makeRequest({ id: request[1], session_id: 's1', ...requestOverrides }) })
     return new Response('{}', { status: 404 })
   })
@@ -188,6 +193,49 @@ describe('RequestDetail block selection in the URL', () => {
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/requests/a?block=1'))
     const selected = await screen.findByRole('button', { name: /System.*position 1/i })
     await waitFor(() => expect(selected.getAttribute('aria-pressed')).toBe('true'))
+  })
+})
+
+describe('RequestDetail session tile', () => {
+  it('links the top summary to the session of the request', async () => {
+    mockApi()
+    renderPage('/requests/b')
+    const link = await screen.findByRole('link', { name: 'Refactor day' })
+    expect(link.getAttribute('href')).toBe('/sessions/s1')
+  })
+})
+
+describe('RequestDetail tool tree link', () => {
+  function WithLocation() {
+    const location = useLocation()
+    return <output data-testid="location">{location.pathname + location.search}</output>
+  }
+
+  function renderWithLocation(path: string) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    return render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes><Route path="/requests/:id" element={<RequestDetail />} /></Routes>
+          <WithLocation />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+  }
+
+  it('opens the session tool tree on the selected tool block', async () => {
+    mockApi()
+    renderWithLocation('/requests/h?block=32')
+    await userEvent.click(await screen.findByRole('button', { name: 'Show in tool tree' }))
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/sessions/s1?view=tools&block=32&request=h'))
+  })
+
+  it('does not offer it for a block that is not a tool block', async () => {
+    mockApi()
+    renderWithLocation('/requests/h?block=31')
+    await screen.findByRole('button', { name: /User.*position 1/i })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Close block inspector' })).toBeTruthy())
+    expect(screen.queryByRole('button', { name: 'Show in tool tree' })).toBeNull()
   })
 })
 

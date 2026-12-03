@@ -2,7 +2,7 @@
 import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useRequest, useRequestToolStats, useSessionLineage } from '../api/hooks'
+import { useRequest, useRequestToolStats, useSession, useSessionLineage } from '../api/hooks'
 import { TokenDonut } from '../components/TokenDonut'
 import { ToolBreakdownSection } from '../components/ToolBreakdown'
 import { CaptureNotice } from '../components/request/CaptureNotice'
@@ -81,6 +81,7 @@ export default function RequestDetail() {
   const requestQuery = useRequest(id)
   const toolStats = useRequestToolStats(id)
   const lineage = useSessionLineage(requestQuery.data?.request.session_id ?? '')
+  const sessionQuery = useSession(requestQuery.data?.request.session_id ?? '')
   const [activeDirection, setActiveDirection] = useState<WorkbenchDirection>('input')
   // Lives here (not in the workbench) so it survives parent/child hops, which unmount the workbench while loading.
   const [showMode, setShowMode] = useState<ShowMode>('all')
@@ -138,7 +139,8 @@ export default function RequestDetail() {
 
   return (
     <div className="page-shell">
-      <RequestSummaryHeader request={request} label={nodeLabel(request.id, request.session_seq)} onBack={() => navigate(-1)} onDirection={setActiveDirection} />
+      <RequestSummaryHeader request={request} label={nodeLabel(request.id, request.session_seq)}
+        session={request.session_id ? { id: request.session_id, name: sessionQuery.data?.session.name ?? null } : null} onBack={() => navigate(-1)} onDirection={setActiveDirection} />
       <CaptureNotice request={request} />
       <ContentStateNotice request={request} />
       {(parentEdge || childEdges.length > 0 || showPrevious || showNext) && (
@@ -175,6 +177,9 @@ export default function RequestDetail() {
         initialBlockId={initialBlockId}
         onBlockSelect={handleBlockSelect}
         onOpenOccurrence={(entry) => navigate(`/requests/${entry.request_id}?block=${entry.block_id}`)}
+        onShowInToolTree={request.session_id
+          ? (block) => navigate(`/sessions/${request.session_id}?view=tools&block=${block.id}&request=${request.id}`)
+          : undefined}
       />
 
       <Disclosure title="Analytics">

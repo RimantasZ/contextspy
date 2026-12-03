@@ -1,5 +1,13 @@
 # What's New
 
+## Unreleased
+
+- **Tools view** on the session page ([#81](https://github.com/RimantasZ/contextspy/issues/81)): a tree of every tool
+  with its calls and their results, showing the size of each block and the tokens it adds up to over all the requests
+  that carry it. Tools that were never called are flagged, with the tokens their definitions cost for nothing.
+  **Show in tool tree** on a tool block of a request opens the tree on that block. **Show sources** groups the calls
+  of each tool by the program they ran (off by default). See the [guide](hot-spots.md#the-tools-page).
+
 ## 0.7.0
 
 - **Only LLM API traffic is decrypted** in cloud mode. Other connections (MCP servers, telemetry,

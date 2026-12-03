@@ -301,6 +301,30 @@ key). Rules to keep when changing it:
 - Conversation membership comes from `block_occurrence_service.scope_for_session`, shared with the block
   "Present in" panel; it is cached per session (60 s, measured from the end of the build).
 
+### Tool tree queries
+
+`db/tool_tree_service.py` builds the tool tree (`GET /api/sessions/{id}/tool-tree`, `.../children`) the same way:
+one pass materialises the scope's input tool blocks (definitions, calls, results) into the TEMP table `tt_blocks`
+(`MATERIALISE_SQL`, scope table `tt_scope` as the outer loop; `tests/test_tool_tree.py` asserts the plan), results are
+linked to their calls by a self-join on `(request_id, tool_call_id)` (no schema change), the leaf groups
+(definitions per tool and hash, calls per tool, source and hash, results per call hash and hash) are aggregated in
+SQL, and `analysis/tool_tree.py` rolls them up bottom-up (leaf, invocation, source, tool) with a parent pointer on
+every node. Rules to keep:
+
+- Identity is the content hash; input blocks only; a call and its results share the invocation of the **call hash**
+  (the same call text twice is one invocation, its results with different hashes stay separate children).
+- The tool level is keyed by `tool_name`, never by `source_key` (a definition keeps the baseline `tool:<name>` while
+  calls carry the parsed key, e.g. `bash:git`). The source level is shown only with `sources=true` (the UI's *Show
+  sources*), and even then not for a tool with one source equal to the baseline key. Hidden source nodes still exist
+  (`Node.hidden`, listed by `children`), keys and totals do not change, `path_to` skips them, and a focus on a hidden
+  source key resolves to its tool. `sources` is part of the cache key.
+- A tool with definitions and no call in the scope is `unused` and gets a `nocalls:<tool>` node; results without a
+  call (outside the window, partial fidelity) go to an `unlinked:<tool>` group and do not make a tool "used".
+- The built tree is cached in-process for 60 s (database, session, request count, scope, conversation); sorting,
+  paging, and the deep-link focus (`focus_block` / `focus_node`: the path is a walk up the parent pointers, and every
+  level is returned as a prefix long enough to contain the focused child) run on the cached tree. Tests call
+  `clear_tool_tree_cache()`.
+
 ---
 
 ## Token estimation accuracy

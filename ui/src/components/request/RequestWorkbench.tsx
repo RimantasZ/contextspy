@@ -4,13 +4,13 @@ import { useContextDiff, useRequestBlocks } from '../../api/hooks'
 import type { ArrangementPreset } from '../../lib/blockArrangement'
 import { ARRANGEMENT_PRESETS, buildWorkbenchBlockModel } from '../../lib/blockArrangement'
 import type { BlockVisual } from '../../lib/blockVisuals'
-import { BLOCK_VISUALS, visualOf } from '../../lib/blockVisuals'
+import { visualOf } from '../../lib/blockVisuals'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { SearchableContentViewer } from '../ui/SearchableContentViewer'
+import { BlockContent } from './BlockContent'
 import { BlockInspector } from './BlockInspector'
 import { BlockLegend } from './BlockLegend'
 import { BlockToolbar } from './BlockToolbar'
-import { mediaItems } from '../../lib/media'
 import type { ShowMode } from './BlockToolbar'
 import { CompactBlockMap } from './CompactBlockMap'
 import { ProportionalBlockMap } from './ProportionalBlockMap'
@@ -68,7 +68,7 @@ function RawPayload({ request, direction }: { request: Request; direction: Workb
   )
 }
 
-export function RequestWorkbench({ request, activeDirection, onDirectionChange, parentRequestId = null, baselineIsFallback = false, lineageLoading = false, showMode = 'all', onShowModeChange, initialBlockId = null, onBlockSelect, onOpenOccurrence }: {
+export function RequestWorkbench({ request, activeDirection, onDirectionChange, parentRequestId = null, baselineIsFallback = false, lineageLoading = false, showMode = 'all', onShowModeChange, initialBlockId = null, onBlockSelect, onOpenOccurrence, onShowInToolTree }: {
   request: Request
   activeDirection: WorkbenchDirection
   onDirectionChange: (direction: WorkbenchDirection) => void
@@ -86,6 +86,8 @@ export function RequestWorkbench({ request, activeDirection, onDirectionChange, 
   onBlockSelect?: (blockId: number | null) => void
   /** Opens another request with the block from the "Present in" list selected. */
   onOpenOccurrence?: (entry: OccurrenceEntry) => void
+  /** Opens the session's tool tree on a tool block. */
+  onShowInToolTree?: (block: RequestBlock) => void
 }) {
   const blocksQuery = useRequestBlocks(request.id)
   const diffQuery = useContextDiff(request.id, parentRequestId)
@@ -238,24 +240,9 @@ export function RequestWorkbench({ request, activeDirection, onDirectionChange, 
                 </div>
                 <BlockLegend blocks={visibleBlocks} />
               </div>
-              {selected && (
-                <SearchableContentViewer
-                  key={selected.id}
-                  title={`${BLOCK_VISUALS[visualOf(selected)].label} content`}
-                  content={selected.content_purged ? null : selected.content}
-                  emptyMessage={selected.content_purged
-                    ? 'Content was purged, but its structure and token count are retained.'
-                    : 'No content was captured for this structural block.'}
-                  maxHeight={420}
-                  tokenHighlight={selected.attrs?.media_only !== true}
-                  note={mediaItems(selected).length === 0 ? undefined
-                    : selected.attrs?.media_only === true
-                      ? 'The line below stands in for the binary data, which is not stored as block content.'
-                      : 'Image tokens are estimated and not highlighted; bracketed lines stand in for binary data.'}
-                />
-              )}
+              {selected && <BlockContent key={selected.id} block={selected} />}
             </div>
-            <BlockInspector block={selected} blocks={allBlocks} onJump={jumpTo} onClear={() => select(null)} requestId={request.id} onOpenOccurrence={onOpenOccurrence} />
+            <BlockInspector block={selected} blocks={allBlocks} onJump={jumpTo} onClear={() => select(null)} requestId={request.id} onOpenOccurrence={onOpenOccurrence} onShowInToolTree={onShowInToolTree} />
           </div>
         </>
       )}

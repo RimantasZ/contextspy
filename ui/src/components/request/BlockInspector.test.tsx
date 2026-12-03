@@ -23,6 +23,18 @@ describe('BlockInspector', () => {
     expect(jump).toHaveBeenCalledWith(44)
   })
 
+  it('offers "Show in tool tree" for tool blocks only', async () => {
+    const show = vi.fn()
+    const call = makeBlock({ id: 43, block_type: 'tool_call', tool_name: 'search' })
+    const { unmount } = render(<BlockInspector block={call} blocks={[call]} onJump={() => {}} onClear={() => {}} onShowInToolTree={show} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Show in tool tree' }))
+    expect(show).toHaveBeenCalledWith(call)
+    unmount()
+    const message = makeBlock({ id: 1, block_type: 'user_message' })
+    render(<BlockInspector block={message} blocks={[message]} onJump={() => {}} onClear={() => {}} onShowInToolTree={show} />)
+    expect(screen.queryByRole('button', { name: 'Show in tool tree' })).toBeNull()
+  })
+
   it('prompts for a selection when no block is active', () => {
     render(<BlockInspector block={null} blocks={[]} onJump={() => {}} onClear={() => {}} />)
     expect(screen.getByText(/metadata and relationships/i)).toBeTruthy()
