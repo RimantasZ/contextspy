@@ -40,7 +40,7 @@ from sqlalchemy.orm import Session as OrmSession
 
 from contextspy.db.models import BlockRecord, Request, SchemaMeta, Session, ToolStat
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 logger = logging.getLogger(__name__)
 
@@ -1350,6 +1350,30 @@ def _v11_reanalyze(db: OrmSession, request_id: str) -> str | None:
     return "updated"
 
 
+def _migrate_to_v12(db: OrmSession) -> None:
+    """Repair the legacy provider-response index without changing request rows."""
+    connection = db.connection()
+    name = "idx_requests_provider_response"
+    indexes = connection.exec_driver_sql("PRAGMA index_list(requests)").mappings().all()
+    index = next((row for row in indexes if row["name"] == name), None)
+    if index is not None:
+        columns = [row["name"] for row in connection.exec_driver_sql(
+            "PRAGMA index_xinfo(idx_requests_provider_response)"
+        ).mappings() if row["key"]]
+        if columns == ["provider", "provider_response_id"] and not index["unique"] and not index["partial"]:
+            return
+
+    # sqlite3's legacy transaction mode does not begin a transaction for DDL.
+    # Keep DROP/CREATE and the migration version update in the same transaction.
+    if not connection.connection.driver_connection.in_transaction:
+        connection.exec_driver_sql("BEGIN")
+    if index is not None:
+        connection.exec_driver_sql("DROP INDEX idx_requests_provider_response")
+    connection.exec_driver_sql(
+        "CREATE INDEX idx_requests_provider_response ON requests (provider, provider_response_id)"
+    )
+
+
 _DATA_MIGRATIONS: dict[int, Callable[[OrmSession], None]] = {
     2: _migrate_to_v2,
     3: _migrate_to_v3,
@@ -1361,4 +1385,5 @@ _DATA_MIGRATIONS: dict[int, Callable[[OrmSession], None]] = {
     9: _migrate_to_v9,
     10: _migrate_to_v10,
     11: _migrate_to_v11,
+    12: _migrate_to_v12,
 }
