@@ -1,5 +1,13 @@
 # What's New
 
+## 0.7.2
+
+- **Run `contextspy db-upgrade` once before starting** (schema v11 to v12). It backs the database up first.
+- Some older databases had an index on the wrong column, which slowed down looking up requests by provider response ID.
+  The upgrade repairs it and leaves request data unchanged
+  ([#85](https://github.com/RimantasZ/contextspy/issues/85)).
+- The sidebar shows a larger logo.
+
 ## 0.7.1
 
 - **Tools view** on the session page ([#81](https://github.com/RimantasZ/contextspy/issues/81)): a tree of every tool
