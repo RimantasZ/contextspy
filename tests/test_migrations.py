@@ -23,7 +23,7 @@ def test_inspect_migration_state_is_read_only_for_legacy_database(tmp_path):
     version_from, pending = migrations.inspect_migration_state(db_path)
 
     assert version_from == 1
-    assert pending == [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    assert pending == [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     assert db_path.read_bytes() == original_bytes
     with sqlite3.connect(db_path) as conn:
         tables = {
@@ -102,7 +102,7 @@ def test_db_upgrade_copies_database_before_initialization(monkeypatch, tmp_path)
     settings = Settings(config_dir=tmp_path)
     settings.storage.db_path = db_path
     monkeypatch.setattr(Settings, "load", classmethod(lambda cls: settings))
-    monkeypatch.setattr(migrations, "inspect_migration_state", lambda path: (1, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]))
+    monkeypatch.setattr(migrations, "inspect_migration_state", lambda path: (1, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))
 
     events = []
     real_create_backup = migrations.create_migration_backup
@@ -125,8 +125,8 @@ def test_db_upgrade_copies_database_before_initialization(monkeypatch, tmp_path)
         yield object()
 
     monkeypatch.setattr(migrations, "create_migration_backup", create_backup)
-    monkeypatch.setattr(migrations, "check_and_flag_pending_migrations", lambda db: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
-    monkeypatch.setattr(migrations, "apply_data_migrations", lambda db: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+    monkeypatch.setattr(migrations, "check_and_flag_pending_migrations", lambda db: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    monkeypatch.setattr(migrations, "apply_data_migrations", lambda db: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
     monkeypatch.setattr(database, "init_db", init_db)
     monkeypatch.setattr(database, "get_db", get_db)
 
@@ -140,7 +140,7 @@ def test_db_upgrade_copies_database_before_initialization(monkeypatch, tmp_path)
 
     cli.db_upgrade()
 
-    backup_path = tmp_path / "profile_backup_v1_to_v11_2026-08-27-0000.back"
+    backup_path = tmp_path / "profile_backup_v1_to_v12_2026-08-27-0000.back"
     assert events == ["backup", "init"]
     with sqlite3.connect(backup_path) as backup:
         assert backup.execute("SELECT id FROM requests").fetchall() == [("old-request",)]
@@ -631,3 +631,89 @@ def test_v5_repairs_duplicate_capture_sequences_before_adding_unique_index(tmp_p
             "endpoint": "/v1/responses",
         })
         assert created.session_seq == 3
+
+
+@pytest.mark.parametrize("definition", [
+    "(provider, provider_request_id)",
+    "(provider, provider_response_id)",
+    "(provider, provider_response_id) WHERE provider = 'synthetic'",
+    None,
+])
+def test_v12_provider_response_index_repair(tmp_path, definition):
+    from contextspy.db import database
+    from contextspy.db.models import Request
+
+    path = tmp_path / "index.db"
+    database.init_db(path)
+    try:
+        with database.get_db() as db:
+            db.add(Request(id="r", timestamp=datetime(2026, 10, 29),
+                           provider="synthetic", endpoint="/fake", provider_response_id="resp"))
+            migrations.set_meta(db, "schema_version", "11")
+            migrations.set_meta(db, "pending_data_migrations", "[]")
+        database.dispose_engine()
+        with sqlite3.connect(path) as conn:
+            conn.execute("ALTER TABLE requests ADD COLUMN provider_request_id TEXT")
+            conn.execute("DROP INDEX idx_requests_provider_response")
+            if definition is not None:
+                conn.execute("CREATE INDEX idx_requests_provider_response ON requests " + definition)
+            rows = conn.execute("SELECT * FROM requests").fetchall()
+            original_version = conn.execute("PRAGMA schema_version").fetchone()[0]
+        assert migrations.inspect_migration_state(path) == (11, [12])
+        backup = migrations.create_migration_backup(path, 11, 12)
+        database.init_db(path)
+        with database.get_db() as db:
+            assert migrations.check_and_flag_pending_migrations(db) == [12]
+            assert migrations.apply_data_migrations(db) == [12]
+        with sqlite3.connect(path) as conn:
+            assert [r[2] for r in conn.execute("PRAGMA index_info(idx_requests_provider_response)")] == ["provider", "provider_response_id"]
+            assert conn.execute("SELECT * FROM requests").fetchall() == rows
+            assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+            plan = conn.execute("EXPLAIN QUERY PLAN SELECT * FROM requests WHERE provider=? AND provider_response_id=?", ("synthetic", "resp")).fetchall()
+            assert any("provider=? AND provider_response_id=?" in r[3] for r in plan)
+            repaired_version = conn.execute("PRAGMA schema_version").fetchone()[0]
+            if definition == "(provider, provider_response_id)":
+                assert repaired_version == original_version
+        with database.get_db() as db:
+            migrations._migrate_to_v12(db)
+            assert migrations.check_and_flag_pending_migrations(db) == []
+        with sqlite3.connect(path) as conn:
+            assert conn.execute("PRAGMA schema_version").fetchone()[0] == repaired_version
+        assert migrations.inspect_migration_state(path) == (12, [])
+        with sqlite3.connect(backup) as conn:
+            assert conn.execute("SELECT * FROM requests").fetchall() == rows
+            assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+            assert conn.execute("SELECT value FROM schema_meta WHERE key='schema_version'").fetchone() == ("11",)
+    finally:
+        database.dispose_engine()
+
+
+def test_v12_index_repair_rollback_and_retry(tmp_path):
+    from contextspy.db import database
+
+    path = tmp_path / "rollback.db"
+    database.init_db(path)
+    try:
+        with database.get_db() as db:
+            migrations.set_meta(db, "schema_version", "11")
+            migrations.set_meta(db, "pending_data_migrations", "[12]")
+        database.dispose_engine()
+        with sqlite3.connect(path) as conn:
+            conn.execute("ALTER TABLE requests ADD COLUMN provider_request_id TEXT")
+            conn.execute("DROP INDEX idx_requests_provider_response")
+            conn.execute("CREATE INDEX idx_requests_provider_response ON requests(provider, provider_request_id)")
+        database.init_db(path)
+        with pytest.raises(RuntimeError, match="interrupt"):
+            with database.get_db() as db:
+                assert migrations.apply_data_migrations(db) == [12]
+                raise RuntimeError("interrupt")
+        with sqlite3.connect(path) as conn:
+            assert [r[2] for r in conn.execute("PRAGMA index_info(idx_requests_provider_response)")] == ["provider", "provider_request_id"]
+        assert migrations.inspect_migration_state(path) == (11, [12])
+        with database.get_db() as db:
+            assert migrations.apply_data_migrations(db) == [12]
+        assert migrations.inspect_migration_state(path) == (12, [])
+        with sqlite3.connect(path) as conn:
+            assert [r[2] for r in conn.execute("PRAGMA index_info(idx_requests_provider_response)")] == ["provider", "provider_response_id"]
+    finally:
+        database.dispose_engine()
