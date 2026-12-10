@@ -1,5 +1,9 @@
 # What's New
 
+## Unreleased
+
+- Fixed: rare failed request on a live session when two conversation analyses overlapped.
+
 ## 0.7.2
 
 - **Run `contextspy db-upgrade` once before starting** (schema v11 to v12). It backs the database up first.

@@ -1,6 +1,9 @@
 """Appends update the lineage revision and graph incrementally, with exactly the full result."""
 import json
+import sys
+import threading
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -318,6 +321,61 @@ def test_the_build_memo_does_not_change_the_graph():
     assert _same(build_lineage_graph(grown, memo=memo), build_lineage_graph(grown))
     memo.retain(grown[1:])
     assert all(entry[0] is not requests[0] for entry in memo._contexts.values())
+
+
+@pytest.mark.parametrize("step", ["context", "exact_delta"])
+def test_the_build_memo_can_be_trimmed_while_another_build_fills_it(step):
+    """Two builds of one session share the memo, so ``retain`` can overlap an insert."""
+    from contextspy.analysis.context_diff import prepare_context
+
+    def snapshot(i):
+        return SimpleNamespace(id=str(i), blocks=())
+
+    # Enough kept entries that a trim is long enough to be interrupted by the other thread.
+    kept = [snapshot(i) for i in range(2000)]
+    added = [snapshot(i) for i in range(len(kept), len(kept) + 5000)]
+    weights = SimpleNamespace(contexts={r.id: prepare_context(()) for r in kept + added})
+    memo = LineageBuildMemo()
+
+    def insert(request):
+        if step == "context":
+            memo.context(request)
+        else:
+            memo.exact_delta(request, request, weights)
+
+    for request in kept:
+        insert(request)
+
+    errors = []
+    done = threading.Event()
+
+    def fill():
+        try:
+            for request in added:
+                insert(request)
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            done.set()
+
+    def trim():
+        try:
+            while not done.is_set():
+                memo.retain(kept)
+        except Exception as exc:
+            errors.append(exc)
+
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)  # switch threads often, so the overlap happens reliably
+    try:
+        threads = [threading.Thread(target=trim), threading.Thread(target=fill)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    finally:
+        sys.setswitchinterval(interval)
+    assert errors == []
 
 
 @pytest.mark.parametrize("statement,expected", [

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import math
+import threading
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping
@@ -139,9 +140,13 @@ class LineageBuildMemo:
     exact provider edge. Snapshots are immutable and every entry holds the snapshots it was
     computed from, so an entry is reused only for the very same snapshot objects (the
     session lineage service keeps a snapshot until its stored evidence changes).
+
+    Builds of one session can overlap. The lock covers inserting and trimming entries, not
+    computing them.
     """
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
         self._contexts: dict[int, tuple[RequestSnapshot, PreparedContext]] = {}
         self._exact: dict[tuple[int, int], tuple[RequestSnapshot, RequestSnapshot, ContextDelta]] = {}
 
@@ -149,7 +154,8 @@ class LineageBuildMemo:
         entry = self._contexts.get(id(request))
         if entry is None or entry[0] is not request:
             entry = (request, prepare_context(request.blocks))
-            self._contexts[id(request)] = entry
+            with self._lock:
+                self._contexts[id(request)] = entry
         return entry[1]
 
     def exact_delta(
@@ -163,17 +169,19 @@ class LineageBuildMemo:
         if entry is None or entry[0] is not parent or entry[1] is not child:
             full = diff_prepared(weights.contexts[parent.id], weights.contexts[child.id])
             entry = (parent, child, ContextDelta(summary=full.summary))
-            self._exact[key] = entry
+            with self._lock:
+                self._exact[key] = entry
         return entry[2]
 
     def retain(self, requests: Iterable[RequestSnapshot]) -> None:
         """Forget entries of snapshots that are not part of the latest build."""
         live = {id(request) for request in requests}
-        self._contexts = {key: value for key, value in self._contexts.items() if key in live}
-        self._exact = {
-            key: value for key, value in self._exact.items()
-            if key[0] in live and key[1] in live
-        }
+        with self._lock:
+            self._contexts = {key: value for key, value in self._contexts.items() if key in live}
+            self._exact = {
+                key: value for key, value in self._exact.items()
+                if key[0] in live and key[1] in live
+            }
 
 
 def _scoring_weights(
