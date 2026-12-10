@@ -64,7 +64,8 @@ kept per request:
   changed requests have their block rows read again; `LineageBuildMemo` reuses each request's
   prepared context and the delta summary of each exact edge. The graph itself is always
   rebuilt over all requests, because block weights are document frequencies over the whole
-  session. Snapshots are kept for the two most recently built sessions.
+  session. Snapshots are kept for the two most recently built sessions. Builds of one session
+  can overlap, so the memo's inserts and trims are lock-protected.
 
 The graph cache keeps at most four sessions, one revision each, and approximately 12 MiB of
 serialized graph size. Oversized graphs are recomputed rather than retained. The serialized
