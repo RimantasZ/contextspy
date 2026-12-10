@@ -315,6 +315,12 @@ over the limit is served but not retained. Both the evidence fingerprint and the
 retries itself; a transaction that has written evidence neither waits nor serves others. Only the Summary view of the
 session page requests the trend chart, which needs the same graph.
 
+Since the incremental revision (PR #103) the evidence per request, the snapshots of the two most recently built
+sessions and a `LineageBuildMemo` are kept as well; the single-flight wraps `_current` (revision and evidence) and the
+graph build, and `_DIRTY` marks a transaction that has written evidence. Measured after the merge on the 4,032- and
+673-request sessions: three parallel callers share one build (15.7 s and 3.8 s wall); the two retained graphs are
+12.1 MB serialized, peak process RSS of that run 1.09 GB.
+
 ### Tool tree queries
 
 `db/tool_tree_service.py` builds the tool tree (`GET /api/sessions/{id}/tool-tree`, `.../children`) the same way:

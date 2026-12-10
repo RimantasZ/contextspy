@@ -345,7 +345,7 @@ pre, code { overflow-wrap: anywhere; }
 }
 
 @media (min-width: 1024px) and (max-width: 1279px) {
-  .nav-label, .nav-wordmark { display: none; }
+  .nav-label { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

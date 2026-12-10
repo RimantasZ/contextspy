@@ -31,9 +31,14 @@ export default function Layout() {
 
   const navigation = (
     <>
-      <div className="mb-5 flex items-center gap-2 px-2">
-        <img src="/logo_small_wl.png" alt="" className="h-8 w-8 rounded-lg bg-[var(--logo-tile)] object-contain p-1" />
-        <span className="nav-wordmark text-sm font-bold tracking-tight">ContextSpy</span>
+      <div className="mx-auto mb-4 w-full max-w-44 shrink-0 rounded-lg bg-[var(--logo-tile)] p-1 xl:rounded-xl xl:p-2">
+        {/* The artwork includes the wordmark below the crab; the narrow rail crops to the crab only. */}
+        <svg viewBox="45 65 540 515" role="img" aria-label="ContextSpy" className="block w-full lg:hidden xl:block">
+          <image href="/logo_small_wl.png" width="627" height="627" />
+        </svg>
+        <svg viewBox="55 75 525 395" role="img" aria-label="ContextSpy" className="hidden w-full lg:block xl:hidden">
+          <image href="/logo_small_wl.png" width="627" height="627" />
+        </svg>
       </div>
       {navItems.map(({ to, label, icon, exact }) => (
         <NavLink

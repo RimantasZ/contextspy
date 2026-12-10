@@ -2,13 +2,27 @@
 
 ## Unreleased
 
+- Fixed: rare failed request on a live session when two conversation analyses overlapped.
+- **Tools view tabs** ([#109](https://github.com/RimantasZ/contextspy/issues/109)): tables of the distinct tool
+  definitions, calls and results with size, occurrences and total, next to the call tree. See the
+  [guide](hot-spots.md#the-tools-page).
 - **Faster first load of long sessions:** requests that need the conversation analysis at the same time now share
   one run (before, each ran its own, doubling or tripling the wait), the session page loads the trend chart only on
   **Summary**, and larger analyses stay cached (up to 48 MB, was 12 MB; the server may use more memory).
 - **Fixed:** the Hot spots **Block type** filter could take many minutes on long sessions (14 minutes for tool calls
   on a 4,000-request session); it now takes well under a second.
-- **Tools view** on the session page ([#81](https://github.com/RimantasZ/contextspy/issues/81)): tabs listing the
-  distinct tool definitions, calls and results with size, occurrences and total, and a call tree of every tool
+
+## 0.7.2
+
+- **Run `contextspy db-upgrade` once before starting** (schema v11 to v12). It backs the database up first.
+- Some older databases had an index on the wrong column, which slowed down looking up requests by provider response ID.
+  The upgrade repairs it and leaves request data unchanged
+  ([#85](https://github.com/RimantasZ/contextspy/issues/85)).
+- The sidebar shows a larger logo.
+
+## 0.7.1
+
+- **Tools view** on the session page ([#81](https://github.com/RimantasZ/contextspy/issues/81)): a tree of every tool
   with its calls and their results, showing the size of each block and the tokens it adds up to over all the requests
   that carry it. Tools that were never called are flagged, with the tokens their definitions cost for nothing.
   **Show in tool tree** on a tool block of a request opens the tree on that block. **Show sources** groups the calls

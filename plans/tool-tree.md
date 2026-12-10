@@ -204,6 +204,8 @@ Conversation scope: 2.1-2.2 s (4,032) and 0.22 s (673) with the membership alrea
 
 **First-load improvements (user: A-C, 2026-12-03).** A: the evidence fingerprint and the graph build are single-flight (`session_lineage_service._single_flight`). B: `SessionDetail` requests the trend only on Summary. C: `CACHE_BYTES_LIMIT` 12 MB -> 48 MB. Measured on the snapshot (4,032 requests, warm file): 2 and 3 parallel callers took 30-36 s and up to 75 s before, now 16.3-16.6 s with one build; opening the largest session again after two others: no rebuild (13.6 MB serialized retained, which the old limit would have evicted); the largest graph is 10.4 MB serialized, about 33 MB of Python objects (shallow-size sum). Option D (Tools view opens on the whole session without waiting for the conversation list) was explained and **not** decided.
 
+**Merged with main (2026-12-11):** PR #103 (incremental lineage revision) and the memo lock (#114) are on `main` and merged into this branch; A was re-applied on top of #103's `_current`/`graph_for_session` (single-flight around both), B and C unchanged. Backend 965 tests pass. Re-measured on the snapshot: 3 parallel callers share one build (15.7 s / 3.8 s wall); 12.1 MB serialized retained for the two largest sessions; peak RSS 1.09 GB; `CACHE_BYTES_LIMIT` kept at 48 MB. Not re-measured: after-capture timing with A (the one-line effect of A is on parallel callers only).
+
 **Not done / not verified**
 - **Not seen in a browser** (no manual or screenshot check of the layout, light/dark themes, or the Request detail -> Tools jump); only jsdom tests ran.
 - No screenshot in the docs or README; no link from the session overview's tool summary (planned for later, user decision 2026-12-02).
