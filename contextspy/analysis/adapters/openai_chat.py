@@ -168,10 +168,14 @@ class OpenAIChatAdapter(WireFormatAdapter):
 
         usage = resp_body.get("usage", {}) or {}
         details = usage.get("completion_tokens_details") or {}
+        prompt_details = usage.get("prompt_tokens_details")
         usage_obj = Usage(
             input_tokens=usage.get("prompt_tokens") or usage.get("input_tokens"),
             output_tokens=usage.get("completion_tokens") or usage.get("output_tokens"),
             reasoning_tokens=details.get("reasoning_tokens"),
+            cache_read_tokens=(
+                prompt_details.get("cached_tokens") if isinstance(prompt_details, dict) else None
+            ),
         )
         reconcile_thinking(blocks, usage_obj)
         return blocks, usage_obj
