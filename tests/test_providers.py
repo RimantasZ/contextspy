@@ -1000,6 +1000,7 @@ class TestOpenAIChatAdapter:
         assert text_blocks[0].content == "Hello world"
         assert usage.input_tokens == 20
         assert usage.output_tokens == 42
+        assert usage.cache_read_tokens is None
 
     def test_sse(self):
         raw = _make_openai_sse(text="Hello world", prompt_tokens=20, completion_tokens=42)
@@ -1008,6 +1009,25 @@ class TestOpenAIChatAdapter:
         assert "Hello" in text
         assert usage.input_tokens == 20
         assert usage.output_tokens == 42
+
+    @pytest.mark.parametrize("cached_tokens", [0, 96])
+    def test_sse_accounts_for_cached_prompt_tokens(self, cached_tokens):
+        chunks = [
+            {"choices": [{"index": 0, "delta": {"content": "Hello"}}]},
+            {
+                "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                "usage": {
+                    "prompt_tokens": 128,
+                    "completion_tokens": 8,
+                    "prompt_tokens_details": {"cached_tokens": cached_tokens},
+                },
+            },
+        ]
+        raw = ("\n".join(["data: " + json.dumps(chunk) for chunk in chunks] + ["data: [DONE]"])).encode()
+        _, usage = _parse_stream(self.adapter, raw)
+        assert usage.input_tokens == 128
+        assert usage.cache_read_tokens == cached_tokens
+        assert usage.cache_creation_tokens is None
 
     def test_tool_call_round_trip(self):
         req = {
