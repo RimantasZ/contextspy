@@ -1,4 +1,4 @@
-"""Tool tree: tool -> source -> invocation -> result with size and carried-over totals (plans/tool-tree.md)."""
+"""Tool tree: tool -> source -> invocation -> result with size and carried-over totals (plans/archive/tool-tree.md)."""
 import json
 from datetime import datetime, timedelta
 

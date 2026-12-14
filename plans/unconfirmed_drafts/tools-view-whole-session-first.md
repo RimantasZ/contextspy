@@ -1,6 +1,6 @@
 # Draft 11: Tools view opens on the whole session without waiting for the conversation analysis ("option D")
 
-Status: **DRAFT, not approved.** Written 2026-12-15 from the discussion of 2026-12-04. Part of [../ANALYSIS_ROADMAP.md](../ANALYSIS_ROADMAP.md); follow-up of [../tool-tree.md](../tool-tree.md) (GitHub #109). Not part of branch `109_tool_tables_support`: judge it after that branch is merged.
+Status: **DRAFT, not approved.** Written 2026-12-15 from the discussion of 2026-12-04. Part of [../ANALYSIS_ROADMAP.md](../ANALYSIS_ROADMAP.md); follow-up of [../archive/tool-tree.md](../archive/tool-tree.md) (GitHub #109). Not part of branch `109_tool_tables_support`: judge it after that branch is merged.
 
 ## Problem
 Every request of the Tools view (tabs and call tree) resolves its scope through `block_occurrence_service.resolve_scope(..., "auto")`, which builds the **conversation analysis** (lineage graph and membership) even when the answer is "the whole session". Measured 2026-12-03/11 on the read-only snapshot, 4,032-request session (one machine, warm file cache):

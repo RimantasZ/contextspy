@@ -2,7 +2,7 @@
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
-"""Tool tree: how the tools of a scope are used and what they cost (plans/tool-tree.md).
+"""Tool tree: how the tools of a scope are used and what they cost (plans/archive/tool-tree.md).
 
 One pass over the tool blocks of the scope (the scope table is the outer loop, the same required query shape as
 ``hotspots_service.py``) fills a TEMP table. Results are linked to their calls at read time by a self-join on

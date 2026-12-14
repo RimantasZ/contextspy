@@ -340,7 +340,7 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSo
 
 /**
  * The tools of one session scope as a tree: tool → source → invocation → result, each with the size of one block
- * and the tokens it adds up to over every request that carries it (plans/tool-tree.md).
+ * and the tokens it adds up to over every request that carries it (plans/archive/tool-tree.md).
  */
 export function ToolTree({ sessionId }: { sessionId: string }) {
   const [searchParams] = useSearchParams()

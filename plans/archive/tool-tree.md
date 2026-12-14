@@ -1,7 +1,7 @@
 # Plan 10: Tool tree (tool → source → invocation → result, with cumulative cost)
 
-Status: **IMPLEMENTED** (approved by the user 2026-12-02). The tree shipped in 0.7.1 (PR #108); the tab tables, the Block type query fix and the first-load work (GitHub #109, items 11 and later of the status list) are on branch `109_tool_tables_support`, not yet merged into `main` (2026-12-15). See "Implementation status" at the end for what exists and every difference from this plan. Tracks GitHub issue #81 ("show all calls of the given tool definition"). Part of [ANALYSIS_ROADMAP.md](ANALYSIS_ROADMAP.md).
-Related drafts: [context-tree](unconfirmed_drafts/context-tree.md) (request tree; this plan replaces its "By tool/category" mode and shares its `<Tree>` component and info-panel approach) and [hot-spots-groupings](unconfirmed_drafts/hot-spots-groupings.md) (this plan implements its "Invocations, call + result as one unit" idea, **Option 1: read-time linking, no schema change**).
+Status: **IMPLEMENTED** (approved by the user 2026-12-02). The tree shipped in 0.7.1 (PR #108); the tab tables, the Block type query fix and the first-load work (GitHub #109, items 11 and later of the status list) are on branch `109_tool_tables_support`, not yet merged into `main` (2026-12-15). See "Implementation status" at the end for what exists and every difference from this plan. Tracks GitHub issue #81 ("show all calls of the given tool definition"). Part of [ANALYSIS_ROADMAP.md](../ANALYSIS_ROADMAP.md).
+Related drafts: [context-tree](../unconfirmed_drafts/context-tree.md) (request tree; this plan replaces its "By tool/category" mode and shares its `<Tree>` component and info-panel approach) and [hot-spots-groupings](../unconfirmed_drafts/hot-spots-groupings.md) (this plan implements its "Invocations, call + result as one unit" idea, **Option 1: read-time linking, no schema change**).
 Provider neutrality: no justification here relies on the contents of any particular local database.
 
 ## Goal
@@ -122,7 +122,7 @@ Notes:
 
 ## UI
 
-- Visual rules from [context-tree](unconfirmed_drafts/context-tree.md) (D9): same `.page-shell` / `.panel` / `--border` / `--text-muted` tokens as Request detail, minimal row (chevron · icon · name · occurrences · size · total, muted and right-aligned), thin share bar on the total, "unused" badge, smooth expand/collapse, keyboard navigation, ARIA tree roles. The author's Hot spots styling remarks are still pending (roadmap D23): wait for them before finalising the look.
+- Visual rules from [context-tree](../unconfirmed_drafts/context-tree.md) (D9): same `.page-shell` / `.panel` / `--border` / `--text-muted` tokens as Request detail, minimal row (chevron · icon · name · occurrences · size · total, muted and right-aligned), thin share bar on the total, "unused" badge, smooth expand/collapse, keyboard navigation, ARIA tree roles. The author's Hot spots styling remarks are still pending (roadmap D23): wait for them before finalising the look.
 - Build the generic `<Tree>` first (shared with the context tree); the tool tree is its first user. Lazy children for invocations/results.
 - Toolbar: scope switch (conversation / session) and sort (Occurrences · Size · Total), same controls as Hot spots (`SegmentedControl`); optional "Unused only" toggle.
 - **Info panel** (one panel for every node): aggregate nodes (tool, source, definition group) show totals, calls, requests carried, share of scope; the "No calls" node explains the waste and the visible-blocks caveat; leaf nodes (definition, call, result) reuse `BlockInspector` on the node's latest occurrence plus `BlockOccurrences`, and invocation nodes show call and result totals with the call text. "Content" shows an honest "removed by archive" state when text is gone.
@@ -208,7 +208,7 @@ Conversation scope: 2.1-2.2 s (4,032) and 0.22 s (673) with the membership alrea
 
 **Not done / not verified**
 - **No screenshot or scripted browser check** of the layout or the light/dark themes; automated checks are jsdom tests only. The user has used the tree and the tabs in a browser (their feedback drove the later layout changes), but no systematic pass was recorded.
-- No screenshot in the docs or README. The link from the session overview's tool summary is planned: see [unconfirmed_drafts/tool-summary-link.md](unconfirmed_drafts/tool-summary-link.md). Opening the Tools view on the whole session without waiting for the conversation list is drafted in [unconfirmed_drafts/tools-view-whole-session-first.md](unconfirmed_drafts/tools-view-whole-session-first.md) (not decided).
+- No screenshot in the docs or README. The link from the session overview's tool summary is planned: see [unconfirmed_drafts/tool-summary-link.md](../unconfirmed_drafts/tool-summary-link.md). Opening the Tools view on the whole session without waiting for the conversation list is drafted in [unconfirmed_drafts/tools-view-whole-session-first.md](../unconfirmed_drafts/tools-view-whole-session-first.md) (not decided).
 - The deep link was tested at service, endpoint and jsdom level against fixtures, not against the author's database.
 - Ollama (no tool blocks) is covered by a service test of a session without tool blocks and the generic empty-state text; there is no Ollama-specific fixture.
 - The look of the page waits for the user's Hot spots styling remarks (D23).

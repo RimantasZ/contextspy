@@ -2,7 +2,7 @@
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
-"""Pure roll-up of the tool tree: tool -> source -> invocation -> result (plans/tool-tree.md).
+"""Pure roll-up of the tool tree: tool -> source -> invocation -> result (plans/archive/tool-tree.md).
 
 The DB layer (``db/tool_tree_service.py``) aggregates *leaf rows* in SQL: definitions per
 ``(tool, hash)``, calls per ``(tool, source, hash)`` and results per ``(call hash, hash)``. This module
@@ -155,7 +155,7 @@ class ToolTree:
 def build_tree(
     definitions: Iterable[Leaf], calls: Iterable[Leaf], results: Iterable[Leaf], *, show_sources: bool = True,
 ) -> ToolTree:
-    """Roll the leaf groups up into the tree (see the module docstring and plans/tool-tree.md).
+    """Roll the leaf groups up into the tree (see the module docstring and plans/archive/tool-tree.md).
 
     ``show_sources=False`` hides the source level everywhere: every tool lists its invocations directly (the node keys
     and the totals do not change)."""

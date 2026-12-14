@@ -1,6 +1,6 @@
 # Draft 12: Link the session overview's tool summary to the Tools view
 
-Status: **DRAFT, not approved.** Written 2026-12-15. Agreed as a later addition on 2026-12-02 ([../tool-tree.md](../tool-tree.md), decision 8). Part of [../ANALYSIS_ROADMAP.md](../ANALYSIS_ROADMAP.md). Branch `109_tool_tables_support` does not contain it.
+Status: **DRAFT, not approved.** Written 2026-12-15. Agreed as a later addition on 2026-12-02 ([../archive/tool-tree.md](../archive/tool-tree.md), decision 8). Part of [../ANALYSIS_ROADMAP.md](../ANALYSIS_ROADMAP.md). Branch `109_tool_tables_support` does not contain it.
 
 ## Goal
 From the tool summary on the session page's Summary view (the treemap "Tool composition" and the "Exact tool values" table in `components/ToolBreakdown.tsx`, `ToolTreemap.tsx`), open the Tools view on that tool.
