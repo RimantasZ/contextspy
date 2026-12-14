@@ -1,6 +1,6 @@
 # What's New
 
-## Unreleased
+## 0.7.2
 
 - Fixed: rare failed request on a live session when two conversation analyses overlapped.
 - **Tools view tabs** ([#109](https://github.com/RimantasZ/contextspy/issues/109)): tables of the distinct tool
@@ -11,13 +11,14 @@
   **Summary**, and larger analyses stay cached (up to 48 MB, was 12 MB; the server may use more memory).
 - **Fixed:** the Hot spots **Block type** filter could take many minutes on long sessions (14 minutes for tool calls
   on a 4,000-request session); it now takes well under a second.
-
-## 0.7.2
-
 - **Run `contextspy db-upgrade` once before starting** (schema v11 to v12). It backs the database up first.
 - Some older databases had an index on the wrong column, which slowed down looking up requests by provider response ID.
   The upgrade repairs it and leaves request data unchanged
   ([#85](https://github.com/RimantasZ/contextspy/issues/85)).
+- Conversation analysis on large live sessions now updates incrementally as requests arrive, and uses less memory
+  ([#101](https://github.com/RimantasZ/contextspy/issues/101)).
+- Fixed: cached prompt tokens were not recorded for OpenAI Chat Completions requests. This applies to newly captured
+  requests.
 - The sidebar shows a larger logo.
 
 ## 0.7.1
