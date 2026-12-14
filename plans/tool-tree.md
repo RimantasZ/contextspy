@@ -1,6 +1,6 @@
 # Plan 10: Tool tree (tool → source → invocation → result, with cumulative cost)
 
-Status: **IMPLEMENTED, uncommitted** (approved by the user 2026-12-02; see "Implementation status" at the end for what exists and every difference from this plan). Tracks GitHub issue #81 ("show all calls of the given tool definition"). Part of [ANALYSIS_ROADMAP.md](ANALYSIS_ROADMAP.md).
+Status: **IMPLEMENTED** (approved by the user 2026-12-02). The tree shipped in 0.7.1 (PR #108); the tab tables, the Block type query fix and the first-load work (GitHub #109, items 11 and later of the status list) are on branch `109_tool_tables_support`, not yet merged into `main` (2026-12-15). See "Implementation status" at the end for what exists and every difference from this plan. Tracks GitHub issue #81 ("show all calls of the given tool definition"). Part of [ANALYSIS_ROADMAP.md](ANALYSIS_ROADMAP.md).
 Related drafts: [context-tree](unconfirmed_drafts/context-tree.md) (request tree; this plan replaces its "By tool/category" mode and shares its `<Tree>` component and info-panel approach) and [hot-spots-groupings](unconfirmed_drafts/hot-spots-groupings.md) (this plan implements its "Invocations, call + result as one unit" idea, **Option 1: read-time linking, no schema change**).
 Provider neutrality: no justification here relies on the contents of any particular local database.
 
@@ -170,7 +170,7 @@ Frontend (vitest):
 
 ## Implementation status (2026-12-02)
 
-Everything below was built and run on 2026-12-02; nothing is committed (the user commits). Re-check `git log` before trusting "uncommitted".
+Built on 2026-12-02 and merged as PR #108 (0.7.1); later changes (tabs, performance, merge of #103) were made 2026-12-03 to 2026-12-11 on `109_tool_tables_support`. The test counts below are from 2026-12-02; on 2026-12-15 `tests/test_tool_tree.py` has 40 test cases and the whole backend suite 965, the UI suite 287 tests. Re-check `git log` for what is committed.
 
 **What exists**
 - Backend: `analysis/tool_tree.py` (pure roll-up, parent pointers, sorting), `db/tool_tree_service.py` (TEMP tables `tt_scope`/`tt_blocks`, read-time call/result self-join, leaf aggregation in SQL, 60 s cache, `focus_block`/`focus_node`, scope hint), endpoints `GET /api/sessions/{id}/tool-tree` and `/tool-tree/children` in `api/routers/sessions.py`. No schema change, no migration. `tests/test_tool_tree.py`: 37 tests (roll-up arithmetic, hidden source level, definition versions, merged calls, unused tools, unlinked results, sorting, paging and the "other (k more)" totals, scope switch and scope-dependent unused flag, auto scope, focus for every block type, focus past the page cap, scope hint, reload by node key, `unused_only`, agreement with Hot spots, no dependence on stored content, query plan, constant statement count, temp-table cleanup, cache reuse/invalidation, endpoint validation).
@@ -207,8 +207,8 @@ Conversation scope: 2.1-2.2 s (4,032) and 0.22 s (673) with the membership alrea
 **Merged with main (2026-12-11):** PR #103 (incremental lineage revision) and the memo lock (#114) are on `main` and merged into this branch; A was re-applied on top of #103's `_current`/`graph_for_session` (single-flight around both), B and C unchanged. Backend 965 tests pass. Re-measured on the snapshot: 3 parallel callers share one build (15.7 s / 3.8 s wall); 12.1 MB serialized retained for the two largest sessions; peak RSS 1.09 GB; `CACHE_BYTES_LIMIT` kept at 48 MB. Not re-measured: after-capture timing with A (the one-line effect of A is on parallel callers only).
 
 **Not done / not verified**
-- **Not seen in a browser** (no manual or screenshot check of the layout, light/dark themes, or the Request detail -> Tools jump); only jsdom tests ran.
-- No screenshot in the docs or README; no link from the session overview's tool summary (planned for later, user decision 2026-12-02).
+- **No screenshot or scripted browser check** of the layout or the light/dark themes; automated checks are jsdom tests only. The user has used the tree and the tabs in a browser (their feedback drove the later layout changes), but no systematic pass was recorded.
+- No screenshot in the docs or README. The link from the session overview's tool summary is planned: see [unconfirmed_drafts/tool-summary-link.md](unconfirmed_drafts/tool-summary-link.md). Opening the Tools view on the whole session without waiting for the conversation list is drafted in [unconfirmed_drafts/tools-view-whole-session-first.md](unconfirmed_drafts/tools-view-whole-session-first.md) (not decided).
 - The deep link was tested at service, endpoint and jsdom level against fixtures, not against the author's database.
 - Ollama (no tool blocks) is covered by a service test of a session without tool blocks and the generic empty-state text; there is no Ollama-specific fixture.
 - The look of the page waits for the user's Hot spots styling remarks (D23).
