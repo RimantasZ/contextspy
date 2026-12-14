@@ -1,4 +1,6 @@
 """The remembered lineage revision: exact for every in-process write, cheap otherwise."""
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -278,3 +280,70 @@ def test_a_captured_request_changes_the_revision_without_waiting(tmp_path):
             assert second == service.evidence_revision(db, session_id, count)
     finally:
         database.dispose_engine()
+
+
+# --------------------------------------------------------------------------- parallel callers share one analysis
+
+def _parallel(engine, callers, sid="s1"):
+    """Run the lineage graph from ``callers`` threads at once; returns (graphs, errors)."""
+    graphs, errors = [], []
+    start = threading.Barrier(callers)
+
+    def call():
+        with OrmSession(engine) as db:
+            start.wait()
+            try:
+                graphs.append(crud.get_session_lineage_graph(db, sid))
+            except Exception as exc:  # collected for the assertion
+                errors.append(exc)
+
+    threads = [threading.Thread(target=call) for _ in range(callers)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+    return graphs, errors
+
+
+def _slow_builds(monkeypatch, *, fail_first=False):
+    builds = []
+    real = service.build_lineage_graph
+
+    def slow(*args, **kwargs):
+        builds.append(1)
+        time.sleep(0.4)  # long enough for the other callers to arrive while it runs
+        if fail_first and len(builds) == 1:
+            raise RuntimeError("first build failed")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(service, "build_lineage_graph", slow)
+    return builds
+
+
+def test_parallel_callers_share_one_fingerprint_and_one_build(engine, counted, monkeypatch):
+    _seed(engine, requests=3)
+    service.invalidate()
+    builds = _slow_builds(monkeypatch)
+    graphs, errors = _parallel(engine, 4)
+    assert not errors and len(graphs) == 4
+    assert len(builds) == 1 and len(counted) == 1
+    assert all(graph is graphs[0] for graph in graphs)
+    assert not service._inflight
+
+
+def test_parallel_callers_share_a_graph_that_is_too_large_to_keep(engine, monkeypatch):
+    _seed(engine)
+    monkeypatch.setattr(service, "CACHE_BYTES_LIMIT", 1)
+    builds = _slow_builds(monkeypatch)
+    graphs, errors = _parallel(engine, 3)
+    assert not errors and len(graphs) == 3 and len(builds) == 1
+
+
+def test_a_failed_build_is_not_passed_on_to_the_waiting_callers(engine, monkeypatch):
+    _seed(engine)
+    service.invalidate()
+    builds = _slow_builds(monkeypatch, fail_first=True)
+    graphs, errors = _parallel(engine, 3)
+    assert len(errors) == 1 and "first build failed" in str(errors[0])   # only the caller that ran it
+    assert len(graphs) == 2 and len(builds) == 2                          # one of the others redid it for both
+    assert not service._inflight

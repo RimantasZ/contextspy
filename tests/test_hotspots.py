@@ -166,6 +166,39 @@ def test_sorting_ties_and_paging(db):
     assert last["summary"]["returned_tokens"] == 4
 
 
+def test_min_occurrences_keeps_repeated_blocks_and_size_sort_puts_the_largest_block_first(db):
+    _chain(db, 4)
+    for rid in ("r1", "r2", "r3", "r4"):
+        _block(db, rid, "rep", tokens=3)                         # repeated, small
+    _block(db, "r1", "once-big", tokens=90, position=1)          # one occurrence, large
+    for rid in ("r1", "r2"):
+        _block(db, rid, "twice", tokens=20, position=2)
+    repeated = service.get_session_hotspots(db, "s1", scope="session", min_occurrences=2)
+    assert _keys(repeated) == ["twice", "rep"] and repeated["total_rows"] == 2
+    assert service.get_session_hotspots(db, "s1", scope="session", min_occurrences=1)["total_rows"] == 3   # 0 and 1 mean all
+    assert service.get_session_hotspots(db, "s1", scope="session", min_occurrences=5)["rows"] == []
+    by_size = service.get_session_hotspots(db, "s1", scope="session", sort="size")
+    assert _keys(by_size) == ["once-big", "twice", "rep"]
+    # sources have no single block size: the size sort falls back to the total
+    source = service.get_session_hotspots(db, "s1", group="source", scope="session", sort="size")
+    assert source["rows"]
+
+
+def test_auto_scope_is_the_whole_session_for_one_conversation_and_the_latest_conversation_otherwise(db):
+    _chain(db, 3)
+    for rid in ("r1", "r2", "r3"):
+        _block(db, rid, "A", tokens=10)
+    one = service.get_session_hotspots(db, "s1", scope="auto")
+    assert one["scope"] == "session" and one["requested_scope"] == "auto" and one["summary"]["scope_request_count"] == 3
+
+
+def test_auto_scope_with_two_conversations_uses_the_latest_one(db):
+    _fork(db)
+    result = service.get_session_hotspots(db, "s1", scope="auto")
+    assert result["scope"] == "conversation" and result["summary"]["scope_request_count"] == 3
+    assert result["rows"] == service.get_session_hotspots(db, "s1")["rows"]       # the default conversation scope
+
+
 def test_empty_session_and_unknown_session(db):
     _session(db)
     result = service.get_session_hotspots(db, "s1", scope="session")
@@ -356,6 +389,37 @@ def test_aggregation_drives_from_the_scope_table_and_not_the_content_hash_index(
         assert not any("idx_blocks_content_hash" in line or line.startswith("SCAN b") for line in plan), plan
 
 
+def _create_the_type_index_last(db):
+    """SQLite breaks a tie between two equally good indexes by their creation order, which ``create_all`` does not fix.
+    Existing databases created ``idx_blocks_type`` after ``idx_blocks_request``: pin that, the adverse order."""
+    db.execute(text("DROP INDEX idx_blocks_type"))
+    db.execute(text("CREATE INDEX idx_blocks_type ON blocks (block_type)"))
+
+
+@pytest.mark.parametrize("filters", [
+    {}, {"category": "x"}, {"block_type": "tool_result"}, {"source": "tool:Read"}, {"block_type": "tool_call", "source": "tool:Read"},
+])
+@pytest.mark.parametrize("analyzed", [False, True])
+def test_every_filter_still_looks_blocks_up_by_request(db, filters, analyzed):
+    """Without ANALYZE (as in real databases) SQLite preferred idx_blocks_type for a block type filter, which walks every
+    block of that type once per request of the scope: minutes instead of milliseconds on a long session."""
+    _chain(db, 30)
+    for index in range(1, 31):
+        for position in range(40):
+            _block(db, f"r{index}", f"h{position % 25}-{index % 3}", tokens=7, position=position, source_key="tool:Read")
+    _create_the_type_index_last(db)
+    if analyzed:
+        db.execute(text("ANALYZE"))
+    scope = occurrences.scope_for_session(db, "s1", "session")
+    for group in service.GROUPS:
+        service._load_scope(db, scope)
+        sql, params = service.aggregate_select(group, **filters)
+        plan = [row[3] for row in db.execute(text(f"EXPLAIN QUERY PLAN {sql}"), params)]
+        service._drop_temp(db)
+        assert plan[0].startswith("SCAN s"), plan
+        assert any("SEARCH b USING INDEX idx_blocks_request" in line for line in plan), plan
+
+
 def test_statement_count_is_constant_as_requests_grow(db):
     _chain(db, 60)
     for index in range(1, 61):
@@ -502,7 +566,7 @@ def test_endpoint_returns_the_ranking(client):
 
 
 @pytest.mark.parametrize("params", [
-    {"group": "tree"}, {"scope": "all"}, {"sort": "size"}, {"in_context": "maybe"}, {"limit": 0}, {"limit": 101},
+    {"group": "tree"}, {"scope": "all"}, {"sort": "name"}, {"min_occurrences": -1}, {"in_context": "maybe"}, {"limit": 0}, {"limit": 101},
     {"offset": -1}, {"offset": 1001}, {"group": "source", "in_context": "current"},
 ])
 def test_endpoint_rejects_bad_parameters(client, params):

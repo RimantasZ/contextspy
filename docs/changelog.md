@@ -2,6 +2,15 @@
 
 ## 0.7.2
 
+- Fixed: rare failed request on a live session when two conversation analyses overlapped.
+- **Tools view tabs** ([#109](https://github.com/RimantasZ/contextspy/issues/109)): tables of the distinct tool
+  definitions, calls and results with size, occurrences and total, next to the call tree. See the
+  [guide](hot-spots.md#the-tools-page).
+- **Faster first load of long sessions:** requests that need the conversation analysis at the same time now share
+  one run (before, each ran its own, doubling or tripling the wait), the session page loads the trend chart only on
+  **Summary**, and larger analyses stay cached (up to 48 MB, was 12 MB; the server may use more memory).
+- **Fixed:** the Hot spots **Block type** filter could take many minutes on long sessions (14 minutes for tool calls
+  on a 4,000-request session); it now takes well under a second.
 - **Run `contextspy db-upgrade` once before starting** (schema v11 to v12). It backs the database up first.
 - Some older databases had an index on the wrong column, which slowed down looking up requests by provider response ID.
   The upgrade repairs it and leaves request data unchanged

@@ -31,7 +31,7 @@ import { SessionLineage } from '../components/SessionLineage';
 import { SessionConversationSequences } from '../components/SessionConversationSequences';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { HotSpots, HOTSPOT_URL_PARAMS } from '../components/hotspots/HotSpots';
-import { ToolTree, TOOL_TREE_URL_PARAMS } from '../components/toolTree/ToolTree';
+import { ToolsView, TOOL_TREE_URL_PARAMS } from '../components/toolTree/ToolsView';
 import type jsPDF from 'jspdf';
 
 
@@ -84,7 +84,8 @@ export default function SessionDetail() {
   const conversationCount = mode === 'fragments' ? lineage.data?.conversation_count : conversations.data?.conversation_count;
   const stats = useStatsSession(id ?? '');
   const timeline = useTimeline(id, bucket);
-  const trend = useSessionTrend(id);
+  // only the Summary view shows the chart, and it needs the (slow, on long sessions) conversation analysis
+  const trend = useSessionTrend(view === 'summary' ? id : undefined);
   const trendMetric = searchParams.get('metric') ?? '';
   function setTrendMetric(value: string) {
     const next = new URLSearchParams(searchParams);
@@ -445,7 +446,7 @@ export default function SessionDetail() {
       </div>
 
       {view === 'tools' ? (
-        <ToolTree sessionId={s.id} />
+        <ToolsView sessionId={s.id} />
       ) : view === 'hotspots' ? (
         <HotSpots sessionId={s.id} />
       ) : view === 'lineage' ? (

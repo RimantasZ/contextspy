@@ -373,18 +373,21 @@ export interface BlockOccurrences {
 // ---- Hot spots ------------------------------------------------------------
 
 export type HotspotGroup = 'block' | 'source' | 'file'
-export type HotspotSort = 'total_tokens' | 'occurrences'
+export type HotspotSort = 'total_tokens' | 'occurrences' | 'size'
 export type HotspotInContext = 'all' | 'current' | 'dropped'
 
 export interface HotspotParams {
   group?: HotspotGroup
-  scope?: OccurrenceScope
+  /** `auto`: the whole session when it has one conversation, else the latest conversation. */
+  scope?: OccurrenceScope | 'auto'
   conversation?: string | null
   sort?: HotspotSort
   category?: string | null
   block_type?: string | null
   source?: string | null
   in_context?: HotspotInContext
+  /** Only blocks that occur at least this many times (0 or 1: all). */
+  min_occurrences?: number
   limit?: number
   offset?: number
 }
@@ -458,7 +461,7 @@ export interface HotspotInputTotals {
 
 interface HotspotsResponseBase {
   scope: OccurrenceScope
-  requested_scope: OccurrenceScope
+  requested_scope: OccurrenceScope | 'auto'
   scope_note: 'conversation_unavailable' | 'auxiliary_request' | null
   sort: HotspotSort
   conversations: { key: string; code: string | null; request_count: number; selected: boolean }[]

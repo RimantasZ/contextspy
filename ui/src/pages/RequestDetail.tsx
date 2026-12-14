@@ -178,7 +178,7 @@ export default function RequestDetail() {
         onBlockSelect={handleBlockSelect}
         onOpenOccurrence={(entry) => navigate(`/requests/${entry.request_id}?block=${entry.block_id}`)}
         onShowInToolTree={request.session_id
-          ? (block) => navigate(`/sessions/${request.session_id}?view=tools&block=${block.id}&request=${request.id}`)
+          ? (block) => navigate(`/sessions/${request.session_id}?view=tools&tab=tree&block=${block.id}&request=${request.id}`)
           : undefined}
       />
 

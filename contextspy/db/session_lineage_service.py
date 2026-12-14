@@ -25,10 +25,11 @@ import re
 import time
 import weakref
 from collections import OrderedDict
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 from functools import lru_cache
 from threading import Lock
-from typing import Any, Callable, NamedTuple
+from typing import Any, Callable, NamedTuple, TypeVar
 
 from sqlalchemy import String, cast, event, func, literal_column, or_, select
 from sqlalchemy.orm import Session as OrmSession
@@ -38,7 +39,9 @@ from contextspy.analysis.lineage_types import RequestSnapshot
 from contextspy.db.models import BlockRecord, Request
 
 CACHE_ENTRY_LIMIT = 4
-CACHE_BYTES_LIMIT = 12 * 1024 * 1024  # serialized-size proxy, not heap size
+# Serialized-size proxy, not heap size (the Python objects are several times larger). A graph above the limit is
+# served but never retained, so every call pays the full analysis: 4,000 requests serialize to about 11 MB.
+CACHE_BYTES_LIMIT = 48 * 1024 * 1024
 _cache: OrderedDict[tuple, tuple[dict, int]] = OrderedDict()
 _cache_bytes = 0
 _cache_lock = Lock()
@@ -400,13 +403,66 @@ def revision_for_session(db: OrmSession, session_id: str, session_count: int) ->
     return _current(db, session_id, session_count)[0]
 
 
+_inflight: dict[tuple, Future] = {}
+_Value = TypeVar("_Value")
+
+
+def _single_flight(key: tuple, compute: Callable[[], _Value]) -> _Value:
+    """``compute()``, run once for callers that ask for ``key`` while it is already being computed.
+
+    The analysis takes many seconds on a long session and one page load asks for it from several requests at once;
+    computing it in parallel only multiplies the wait. Waiting callers get the owner's result (also when it is too
+    large to be cached). If the owner fails, each waiter tries again itself instead of inheriting the error.
+    ``compute`` must re-check its cache: the previous owner may have just finished.
+    """
+    while True:
+        with _cache_lock:
+            pending = _inflight.get(key)
+            if pending is None:
+                pending = _inflight[key] = Future()
+                break
+        try:
+            return pending.result()
+        except Exception:
+            continue
+    try:
+        value = compute()
+    except BaseException as exc:
+        with _cache_lock:
+            del _inflight[key]
+        pending.set_exception(exc)
+        raise
+    with _cache_lock:
+        del _inflight[key]
+    pending.set_result(value)
+    return value
+
+
 def _current(
     db: OrmSession, session_id: str, session_count: int,
 ) -> tuple[str, _Evidence | None, int]:
     """The revision, the evidence it was computed from, and the write generation as of
-    which that evidence was read (the generation of the remembered computation on a hit)."""
+    which that evidence was read (the generation of the remembered computation on a hit).
+
+    Callers that ask while it is being computed share the owner's result."""
     engine = db.get_bind().engine
     watch_engine(engine)
+    # A transaction that has written evidence itself sees data nobody else does: it neither waits for nor serves others.
+    if db.connection().info.get(_DIRTY) is not None:
+        return _compute_current(db, session_id, session_count)
+    with _cache_lock:
+        generation = _generation
+    # The generation is part of the key: a caller arriving after a write never takes a computation started before it.
+    return _single_flight(
+        ("revision", engine, session_id, session_count, generation),
+        lambda: _compute_current(db, session_id, session_count),
+    )
+
+
+def _compute_current(
+    db: OrmSession, session_id: str, session_count: int,
+) -> tuple[str, _Evidence | None, int]:
+    engine = db.get_bind().engine
     key = (engine, session_id)
     with _cache_lock:
         memo = _revisions.get(key)
@@ -461,45 +517,57 @@ def graph_for_session(
     the snapshots of requests whose digest in this revision's evidence is the one they were
     read with, so they equal what reading them again would give.
     """
-    global _cache_bytes
     revision, evidence, generation = _current(db, session_id, session_count)
     key = (db.get_bind(), session_id, revision)
-    with _cache_lock:
-        cached = _cache.get(key)
-        if cached is not None:
-            _cache.move_to_end(key)
-            return cached[0], revision
 
-    reusable: dict[str, RequestSnapshot] = {}
-    memo = LineageBuildMemo()
-    if evidence is not None:
-        memo = evidence.memo
-        reusable = {
-            request_id: snapshot
-            for request_id, (digest, snapshot) in evidence.snapshots.items()
-            if evidence.digests.get(request_id) == digest
-        }
-    if reusable:
-        snapshots, external = load_snapshots(db, session_id, reusable)
-    else:
-        snapshots, external = load_snapshots(db, session_id)
-    graph = build_lineage_graph(snapshots, external_requests=external, memo=memo)
-    memo.retain([*snapshots, *external])
-    graph_size = len(json.dumps(graph, separators=(",", ":")))
-    with _cache_lock:
-        # Each snapshot is tagged with its digest in this evidence. That is only right if
-        # nothing was written between reading the evidence and reading the snapshots.
-        evidence_key = (db.get_bind().engine, session_id)
-        if evidence is not None and _generation == generation and _evidence.get(evidence_key) is evidence:
-            _keep_snapshots(evidence_key, evidence, snapshots)
-        # One revision per session; an oversized graph is served but not retained.
-        for old_key in list(_cache):
-            if old_key[:2] == key[:2]:
-                _cache_bytes -= _cache.pop(old_key)[1]
-        if graph_size <= CACHE_BYTES_LIMIT:
-            _cache[key] = (graph, graph_size)
-            _cache_bytes += graph_size
-            while len(_cache) > CACHE_ENTRY_LIMIT or _cache_bytes > CACHE_BYTES_LIMIT:
-                _, (_, evicted_size) = _cache.popitem(last=False)
-                _cache_bytes -= evicted_size
+    def retained() -> dict | None:
+        with _cache_lock:
+            cached = _cache.get(key)
+            if cached is None:
+                return None
+            _cache.move_to_end(key)
+            return cached[0]
+
+    def build() -> dict:
+        global _cache_bytes
+        current = retained()
+        if current is not None:
+            return current
+        reusable: dict[str, RequestSnapshot] = {}
+        memo = LineageBuildMemo()
+        if evidence is not None:
+            memo = evidence.memo
+            reusable = {
+                request_id: snapshot
+                for request_id, (digest, snapshot) in evidence.snapshots.items()
+                if evidence.digests.get(request_id) == digest
+            }
+        if reusable:
+            snapshots, external = load_snapshots(db, session_id, reusable)
+        else:
+            snapshots, external = load_snapshots(db, session_id)
+        graph = build_lineage_graph(snapshots, external_requests=external, memo=memo)
+        memo.retain([*snapshots, *external])
+        graph_size = len(json.dumps(graph, separators=(",", ":")))
+        with _cache_lock:
+            # Each snapshot is tagged with its digest in this evidence. That is only right if
+            # nothing was written between reading the evidence and reading the snapshots.
+            evidence_key = (db.get_bind().engine, session_id)
+            if evidence is not None and _generation == generation and _evidence.get(evidence_key) is evidence:
+                _keep_snapshots(evidence_key, evidence, snapshots)
+            # One revision per session; an oversized graph is served but not retained.
+            for old_key in list(_cache):
+                if old_key[:2] == key[:2]:
+                    _cache_bytes -= _cache.pop(old_key)[1]
+            if graph_size <= CACHE_BYTES_LIMIT:
+                _cache[key] = (graph, graph_size)
+                _cache_bytes += graph_size
+                while len(_cache) > CACHE_ENTRY_LIMIT or _cache_bytes > CACHE_BYTES_LIMIT:
+                    _, (_, evicted_size) = _cache.popitem(last=False)
+                    _cache_bytes -= evicted_size
+        return graph
+
+    graph = retained()
+    if graph is None:
+        graph = _single_flight(("graph", *key), build)
     return graph, revision

@@ -289,6 +289,11 @@ key). Rules to keep when changing it:
 - **The scope table must be the outer loop** (`FROM hs_scope s CROSS JOIN blocks b ON b.request_id = s.id`).
   Left free, SQLite walks `idx_blocks_content_hash` for a `GROUP BY content_hash` and is 15-100 times slower.
   `tests/test_hotspots.py` asserts the query plan for all three groupings.
+- **A filter on an indexed column must not offer SQLite another index.** `block_type` is written `+b.block_type = ...`:
+  without `ANALYZE` (real databases have no statistics) SQLite ties `idx_blocks_type` with `idx_blocks_request`,
+  prefers the one created later, and then walks every block of the type once per request (minutes instead of
+  milliseconds). The tie depends on index creation order, which `create_all` does not fix, so plan tests must pin the
+  adverse order (type index created last) and run without `ANALYZE`.
 - `aggregate_select` must not depend on sort, paging or the in-context filter: the result of the pass
   (`_Aggregate`: resolved scope, aggregate rows, totals, input totals) is cached in-process for 60 s, keyed by
   database, session, the session's request count, scope, conversation, grouping and the category / block type /
@@ -300,6 +305,21 @@ key). Rules to keep when changing it:
   (`analysis/block_hotspots.py: unpack_latest`); run counts come from a `GROUP_CONCAT` of positions.
 - Conversation membership comes from `block_occurrence_service.scope_for_session`, shared with the block
   "Present in" panel; it is cached per session (60 s, measured from the end of the build).
+
+### Conversation analysis cache
+
+`db/session_lineage_service.py` keeps built lineage graphs in-process: at most `CACHE_ENTRY_LIMIT` (4) entries and
+`CACHE_BYTES_LIMIT` (48 MB of *serialized* size; the Python objects of a 10.4 MB graph measured about 33 MB). A graph
+over the limit is served but not retained. Both the evidence fingerprint and the build are **single-flight**
+(`_single_flight`): callers that ask while it is being computed wait for the owner; if the owner fails, a waiter
+retries itself; a transaction that has written evidence neither waits nor serves others. Only the Summary view of the
+session page requests the trend chart, which needs the same graph.
+
+Since the incremental revision (PR #103) the evidence per request, the snapshots of the two most recently built
+sessions and a `LineageBuildMemo` are kept as well; the single-flight wraps `_current` (revision and evidence) and the
+graph build, and `_DIRTY` marks a transaction that has written evidence. Measured after the merge on the 4,032- and
+673-request sessions: three parallel callers share one build (15.7 s and 3.8 s wall); the two retained graphs are
+12.1 MB serialized, peak process RSS of that run 1.09 GB.
 
 ### Tool tree queries
 

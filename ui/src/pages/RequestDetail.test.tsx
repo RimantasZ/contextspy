@@ -227,7 +227,7 @@ describe('RequestDetail tool tree link', () => {
     mockApi()
     renderWithLocation('/requests/h?block=32')
     await userEvent.click(await screen.findByRole('button', { name: 'Show in tool tree' }))
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/sessions/s1?view=tools&block=32&request=h'))
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/sessions/s1?view=tools&tab=tree&block=32&request=h'))
   })
 
   it('does not offer it for a block that is not a tool block', async () => {
