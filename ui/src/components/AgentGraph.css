@@ -1,0 +1,18 @@
+.agent-graph { width: max-content; margin: auto; padding: 1rem; }
+.agent-graph .node { cursor: pointer; }
+.agent-graph .node rect { fill: var(--surface-muted) !important; stroke: var(--text-subtle) !important; }
+.agent-graph .thread rect { fill: var(--accent-soft) !important; }
+.agent-graph .agent rect { fill: var(--success-bg) !important; stroke: var(--success) !important; }
+.agent-graph .node:is(:focus, :hover) rect { stroke: var(--focus) !important; stroke-width: 2px !important; }
+.agent-graph svg .node text, .agent-graph svg .node tspan { fill: var(--text) !important; }
+.agent-graph svg .flowchart-link { stroke: var(--text-muted) !important; }
+.agent-graph svg marker path { fill: var(--text-muted) !important; stroke: var(--text-muted) !important; }
+.agent-graph svg .edgeLabel text, .agent-graph svg .edgeLabel tspan { fill: var(--accent-soft-text) !important; font-weight: 600; }
+.agent-graph svg .edgeLabel rect { fill: var(--accent-soft) !important; opacity: 1 !important; }
+.agent-graph svg rect.actor { fill: var(--surface-muted) !important; stroke: var(--text-subtle) !important; }
+.agent-graph svg text.actor, .agent-graph svg text.actor tspan, .agent-graph svg .messageText { fill: var(--text) !important; }
+.agent-graph svg .actor-line, .agent-graph svg .messageLine0, .agent-graph svg .messageLine1 { stroke: var(--text-muted) !important; }
+.agent-graph svg text[data-index] { cursor: pointer; }
+.agent-graph svg text[data-index]:is(:focus, :hover) { text-decoration: underline; }
+.agent-graph svg .messageText { paint-order: stroke; stroke: var(--surface) !important; stroke-width: 5px; stroke-linejoin: round; }
+.agent-graph svg .messageText.token-label { fill: var(--accent-soft-text) !important; font-variant-numeric: tabular-nums; }

@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 import { useState, useRef, useEffect } from 'react';
+import { AgentGraph } from '../components/AgentGraph';
 import type { ReactNode } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSession, useSessionLineage, useSessionConversations, useStatsSession, useTimeline, useSessionTrend, useRequests, useEndSession, useToolStats, useRenameSession } from '../api/hooks';
@@ -61,7 +62,7 @@ export default function SessionDetail() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const viewParam = searchParams.get('view');
-  const view: 'summary' | 'lineage' | 'hotspots' | 'tools' = viewParam === 'lineage' || viewParam === 'hotspots' || viewParam === 'tools' ? viewParam : 'summary';
+  const view: 'summary' | 'lineage' | 'hotspots' | 'tools' | 'graph' = viewParam === 'graph' || viewParam === 'lineage' || viewParam === 'hotspots' || viewParam === 'tools' ? viewParam : 'summary';
   const mode: 'conversations' | 'fragments' = searchParams.get('mode') === 'fragments' ? 'fragments' : 'conversations';
   const conversationKey = searchParams.get('conversation');
   const conversationLayout: 'sequence' | 'conversations' = conversationKey || searchParams.get('layout') === 'conversations' ? 'conversations' : 'sequence';
@@ -422,7 +423,7 @@ export default function SessionDetail() {
         </div>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex overflow-x-auto sm:justify-end">
         <SegmentedControl
           label="Session view"
           value={view}
@@ -431,21 +432,25 @@ export default function SessionDetail() {
             { value: 'lineage', label: 'Conversations', count: conversationCount },
             { value: 'hotspots', label: 'Hot spots' },
             { value: 'tools', label: 'Tools' },
+            { value: 'graph', label: 'Agent graph' },
           ]}
           onChange={(nextView) => {
             if ((nextView === 'hotspots' || nextView === 'tools') && view === nextView) return
             const next = new URLSearchParams(searchParams)
             for (const name of [...HOTSPOT_URL_PARAMS, ...TOOL_TREE_URL_PARAMS]) next.delete(name)  // each view starts from its own defaults
+            if (nextView !== 'graph') next.delete('calls')
             if (nextView === 'lineage') next.set('view', 'lineage')
             else if (nextView === 'hotspots') { next.set('view', 'hotspots'); next.delete('mode'); next.delete('layout') }
-            else if (nextView === 'tools') { next.set('view', 'tools'); next.delete('mode'); next.delete('layout') }
+            else if (nextView === 'tools' || nextView === 'graph') { next.set('view', nextView); next.delete('mode'); next.delete('layout') }
             else { next.delete('view'); next.delete('mode') }
             setSearchParams(next)
           }}
         />
       </div>
 
-      {view === 'tools' ? (
+      {view === 'graph' ? (
+        <AgentGraph key={s.id} sessionId={s.id} />
+      ) : view === 'tools' ? (
         <ToolsView sessionId={s.id} />
       ) : view === 'hotspots' ? (
         <HotSpots sessionId={s.id} />

@@ -39,13 +39,14 @@ export function useWebSocket() {
           const msg = JSON.parse(e.data)
           if (msg.event === 'new_request') {
             qc.invalidateQueries({ queryKey: ['requests'] })
+            qc.invalidateQueries({ queryKey: ['agent-graph'] })
             qc.invalidateQueries({ queryKey: ['stats'] })
             qc.invalidateQueries({ queryKey: ['stats', 'sessions-summary'] })
             qc.invalidateQueries({ queryKey: ['lineage'] })
             qc.invalidateQueries({ queryKey: ['session-conversations'] })
           } else if (msg.event === 'session_archived') {
             // Payloads are gone, so request detail and lists change as well as the session status.
-            for (const key of ['sessions', 'session', 'stats', 'session-conversations', 'request', 'requests']) {
+            for (const key of ['sessions', 'session', 'stats', 'session-conversations', 'agent-graph', 'request', 'requests']) {
               qc.invalidateQueries({ queryKey: [key] })
             }
           } else if (msg.event === 'session_started' || msg.event === 'session_ended' || msg.event === 'session_reopened') {
