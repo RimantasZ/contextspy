@@ -59,6 +59,62 @@ If something doesn't work, see the [troubleshooting section](docs/install.md#tro
 
 Alternatively, refer to [configure your agent](docs/cloud-mode.md) on how to route LLM traffic through the proxy at `http://127.0.0.1:8888`
 
+## Connect a coding agent over MCP
+
+Run `contextspy start` or `contextspy start-local`. Both serve a read-only
+Streamable HTTP endpoint at `http://127.0.0.1:5173/mcp` on the dashboard port.
+Use your configured web port if you changed it. No separate MCP process is required.
+
+Register it once with Codex, then start a new agent session.
+
+```sh
+codex mcp add contextspy --url http://127.0.0.1:5173/mcp
+```
+
+Try asking “Which files and tools used the most input tokens in my active
+ContextSpy session? Show the three largest requests and explain their breakdown.”
+
+- `list_sessions` finds active, ended and archived captures.
+- `get_stats` and `get_tool_stats` report token usage across captures or for one session.
+- `get_hotspots` ranks sources, files or repeated blocks in one session.
+- `list_requests`, `get_request` and `list_blocks` drill into individual calls.
+  For paginated results, pass `next_offset` as `offset` until it is null.
+
+MCP is enabled only for web binds of `127.0.0.1`, `localhost` or `::1`.
+Local clients can read metadata across all sessions without authentication.
+Results omit raw bodies and block text, but can include file paths, tool names
+and session names. A connected agent may forward these to its model provider.
+
+### Compare agent setups
+
+Try “Compare the sessions named minimal-tools and full-tools against default.
+Explain where each setup saved tokens, what it spent more on, and whether
+latency or errors got worse. Flag differences in workload or model.”
+
+Use IDs from `list_sessions` with both `compare_sessions` and `compare_tools`.
+Each accepts up to ten unique IDs in `session_ids`. Including the baseline in
+that list is optional. Include at least one other session.
+
+```json
+{"baseline_id": "default-id", "session_ids": ["minimal-id", "full-id"]}
+```
+
+- `compare_sessions` returns request counts, total and per-request token usage,
+  peak input, category totals and shares, cache reads, latency and errors.
+  Cache read share uses provider input from requests reporting cache reads.
+  Error rate excludes unknown statuses. Summed request durations can overlap.
+- `compare_tools` matches recorded tool names across sessions and separates
+  definition overhead from result tokens. Per-request figures use all requests
+  in each session. Missing tools contribute zero. Presence doesn't imply a call.
+  Tools with the largest combined absolute changes in definitions and results
+  come first. Use `limit` and `offset` to page through them.
+- `delta` is the candidate value minus the baseline, in percentage points for
+  rates. `change_pct` gives relative changes for other metrics. Undefined values
+  such as relative change from zero are null.
+
+Use comparable tasks and check completion separately. ContextSpy records API
+traffic and cannot determine whether the agent completed the task correctly.
+
 ## Context profiling? Why should I care?
 
 **Token costs are rising.** With AI agents embracing more and more complex workflows and use cases, token consumption and subsequent 

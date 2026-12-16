@@ -35,10 +35,22 @@ def get_ws_manager() -> ConnectionManager:
 
 
 def create_app(settings=None) -> FastAPI:
+    return _create_app(settings, local=False)
+
+
+def create_app_local(settings=None) -> FastAPI:
+    """Start reverse-proxy listeners instead of the forward proxy."""
+    return _create_app(settings, local=True)
+
+
+def _create_app(settings, *, local: bool) -> FastAPI:
+    from contextspy.api.mcp import create_mcp_server
     from contextspy.config import Settings
 
     if settings is None:
         settings = Settings.load()
+
+    mcp = create_mcp_server() if settings.web.bind_addr in {"127.0.0.1", "localhost", "::1"} else None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -47,16 +59,23 @@ def create_app(settings=None) -> FastAPI:
         settings.ensure_dirs()
         init_db(settings.storage.db_path)
         startup_vacuum(settings)
-        # Start proxy
-        from contextspy.proxy.runner import start_proxy
-        start_proxy(settings, _ws_manager)
-        yield
-        # Shutdown
-        from contextspy.proxy.runner import stop_proxy
-        stop_proxy()
-        dispose_engine()
+        from contextspy.proxy import runner
+        start = runner.start_local_proxies if local else runner.start_proxy
+        stop = runner.stop_local_proxies if local else runner.stop_proxy
+        start(settings, _ws_manager)
+        try:
+            if mcp:
+                async with mcp.session_manager.run():
+                    yield
+            else:
+                yield
+        finally:
+            stop()
+            dispose_engine()
 
-    app = FastAPI(title="ContextSpy", lifespan=lifespan)
+    app = FastAPI(title="ContextSpy (local)" if local else "ContextSpy", lifespan=lifespan)
+    if mcp:
+        app.add_route("/mcp", mcp.streamable_http_app())
     app.state.settings = settings
     app.state.ws_manager = _ws_manager
 
@@ -91,70 +110,7 @@ def create_app(settings=None) -> FastAPI:
 
         @app.exception_handler(404)
         async def spa_fallback(request: Request, exc: Exception) -> FileResponse | JSONResponse:
-            if not request.url.path.startswith("/api"):
-                return FileResponse(str(ui_dist / "index.html"))
-            return JSONResponse({"detail": "Not found"}, status_code=404)
-
-    return app
-
-
-def create_app_local(settings=None) -> FastAPI:
-    """FastAPI app factory for local reverse-proxy mode.
-
-    Like create_app but starts reverse-proxy listeners instead of the forward
-    proxy.  The CA-cert check and forward proxy are both skipped — no TLS
-    interception is needed when the upstream is a plain-HTTP localhost server.
-    """
-    from contextspy.config import Settings
-
-    if settings is None:
-        settings = Settings.load()
-
-    @asynccontextmanager
-    async def lifespan(app: FastAPI):
-        _ws_manager.set_loop(asyncio.get_event_loop())
-        settings.ensure_dirs()
-        init_db(settings.storage.db_path)
-        startup_vacuum(settings)
-        from contextspy.proxy.runner import start_local_proxies
-        start_local_proxies(settings, _ws_manager)
-        yield
-        from contextspy.proxy.runner import stop_local_proxies
-        stop_local_proxies()
-        dispose_engine()
-
-    app = FastAPI(title="ContextSpy (local)", lifespan=lifespan)
-    app.state.settings = settings
-    app.state.ws_manager = _ws_manager
-
-    from contextspy.api.routers import proxy as proxy_router
-    from contextspy.api.routers import requests as requests_router
-    from contextspy.api.routers import sessions as sessions_router
-    from contextspy.api.routers import stats as stats_router
-    from contextspy.api.routers import tokenize as tokenize_router
-
-    app.include_router(sessions_router.router, prefix="/api")
-    app.include_router(requests_router.router, prefix="/api")
-    app.include_router(stats_router.router, prefix="/api")
-    app.include_router(proxy_router.router, prefix="/api")
-    app.include_router(tokenize_router.router, prefix="/api")
-
-    @app.websocket("/api/ws")
-    async def websocket_endpoint(websocket: WebSocket):
-        await _ws_manager.connect(websocket)
-        try:
-            while True:
-                await websocket.receive_text()
-        except WebSocketDisconnect:
-            _ws_manager.disconnect(websocket)
-
-    ui_dist = Path(__file__).parent.parent / "_web"
-    if ui_dist.exists():
-        app.mount("/", StaticFiles(directory=str(ui_dist), html=True), name="ui")
-
-        @app.exception_handler(404)
-        async def spa_fallback(request: Request, exc: Exception) -> FileResponse | JSONResponse:
-            if not request.url.path.startswith("/api"):
+            if not request.url.path.startswith(("/api", "/mcp")):
                 return FileResponse(str(ui_dist / "index.html"))
             return JSONResponse({"detail": "Not found"}, status_code=404)
 

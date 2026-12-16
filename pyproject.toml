@@ -25,6 +25,7 @@ dependencies = [
     "mitmproxy>=12.3.1; python_version >= '3.12'",
     "mitmproxy>=10.0; python_version < '3.12'",
     "certifi>=2026.10.18",
+    "mcp>=1.23,<2",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.29",
     "sqlalchemy>=2.0",
