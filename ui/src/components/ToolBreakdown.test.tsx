@@ -51,7 +51,7 @@ describe('tool breakdown links to the Tools view', () => {
     // the unknown row stays plain text
     expect(within(table).queryByRole('link', { name: 'unknown' })).toBeNull()
     expect(within(table).getByText('unknown')).toBeTruthy()
-    const all = hrefOf(screen.getByRole('link', { name: 'Open Tools view →' }))
+    const all = hrefOf(screen.getByRole('link', { name: 'Open Tools view' }))
     expect(Object.fromEntries(all.searchParams)).toEqual({ view: 'tools', tab: 'tree', scope: 'session' })
     expect(screen.getByText(/also include tool call tokens/)).toBeTruthy()
   })
@@ -64,23 +64,23 @@ describe('tool breakdown links to the Tools view', () => {
 
   it('shows the details-bar link after a click and after Enter on a cell, and keeps selecting', async () => {
     renderSection('s1')
-    expect(screen.queryByRole('link', { name: 'Open in Tools view →' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open in Tools view' })).toBeNull()
     const cell = screen.getByRole('button', { name: 'Bash results, 800 tokens' })
     await userEvent.click(cell)
-    const link = screen.getByRole('link', { name: 'Open in Tools view →' })
+    const link = screen.getByRole('link', { name: 'Open in Tools view' })
     expect(hrefOf(link).searchParams.get('node')).toBe('tool:Bash')
     expect(cell.getAttribute('aria-pressed')).toBe('true')
 
     const other = screen.getByRole('button', { name: 'mcp__srv__do it definitions, 50 tokens' })
     other.focus()
     await userEvent.keyboard('{Enter}')
-    expect(hrefOf(screen.getByRole('link', { name: 'Open in Tools view →' })).searchParams.get('node')).toBe('tool:mcp__srv__do it')
+    expect(hrefOf(screen.getByRole('link', { name: 'Open in Tools view' })).searchParams.get('node')).toBe('tool:mcp__srv__do it')
   })
 
   it('opens the tree without a node from the grouped Other cell', async () => {
     renderSection('s1')
     await userEvent.click(screen.getByRole('button', { name: 'Other definitions, 2 tokens' }))
-    const href = hrefOf(screen.getByRole('link', { name: 'Open in Tools view →' }))
+    const href = hrefOf(screen.getByRole('link', { name: 'Open in Tools view' }))
     expect(href.searchParams.has('node')).toBe(false)
     expect(href.searchParams.get('tab')).toBe('tree')
   })
@@ -89,6 +89,6 @@ describe('tool breakdown links to the Tools view', () => {
     renderSection('s1')
     await userEvent.click(screen.getByRole('button', { name: 'unknown results, 50 tokens' }))
     expect(screen.getByText('50 tokens')).toBeTruthy()
-    expect(screen.queryByRole('link', { name: 'Open in Tools view →' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open in Tools view' })).toBeNull()
   })
 })

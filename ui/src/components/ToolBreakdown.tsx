@@ -28,14 +28,14 @@ function SortHeader({ label, col, sortCol, sortDir, onSort, className = '' }: {
   )
 }
 
-const LINK_CLASS = 'underline hover:text-[var(--text)]'
+const LINK_CLASS = 'text-[var(--accent)] hover:text-[var(--accent-hover)]'
 
 function ToolBreakdownCharts({ tools, totalInputTokens, links }: { tools: ToolStat[]; totalInputTokens?: number; links?: ToolsViewLinks }) {
   return (
     <div className="panel">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h3 className="section-title">Tool composition</h3>
-        {links && <Link to={links.all} className={`text-xs ${LINK_CLASS}`}>Open Tools view →</Link>}
+        {links && <Link to={links.all} className={`text-xs ${LINK_CLASS}`}>Open Tools view</Link>}
       </div>
       <ToolTreemap tools={tools} totalInputTokens={totalInputTokens} links={links} />
     </div>
@@ -44,7 +44,7 @@ function ToolBreakdownCharts({ tools, totalInputTokens, links }: { tools: ToolSt
 
 function ToolName({ name, links }: { name: string; links?: ToolsViewLinks }) {
   const href = links?.tool(name)
-  return href ? <Link to={href} className={`break-all ${LINK_CLASS}`}>{name}</Link> : <span className="break-all">{name}</span>
+  return href ? <Link to={href} className="break-all">{name}</Link> : <span className="break-all">{name}</span>
 }
 
 function ToolBreakdownTable({ tools, totalInputTokens, links }: { tools: ToolStat[]; totalInputTokens?: number; links?: ToolsViewLinks }) {

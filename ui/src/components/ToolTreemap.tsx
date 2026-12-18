@@ -242,7 +242,7 @@ function ToolTreemapSelectionDetails({
         <span>{selected.value.toLocaleString()} tokens</span>
         {toolShare && <><span aria-hidden="true">·</span><span>{toolShare}</span></>}
         {contextShare && <><span aria-hidden="true">·</span><span>{contextShare}</span></>}
-        {href && <><span aria-hidden="true">·</span><Link to={href} className="underline hover:text-[var(--text)]">Open in Tools view →</Link></>}
+        {href && <><span aria-hidden="true">·</span><Link to={href} className="text-[var(--accent)] hover:text-[var(--accent-hover)]">Open in Tools view</Link></>}
       </span>
     </div>
   )

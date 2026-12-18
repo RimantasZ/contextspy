@@ -62,7 +62,7 @@ session with one conversation opens on the whole session) and **Sort by** (occur
 - **Call tree:** how the tools are used and what they cost, as an expandable tree (below). It opens when no tab is
   given, so older links keep working.
 
-The tool names in the session **Summary** (the "Exact tool values" table, and **Open in Tools view →** in the
+The tool names in the session **Summary** (the "Exact tool values" table, and **Open in Tools view** in the
 treemap's selection bar) open the call tree of the whole session on that tool. The Tools view totals also include
 tool call tokens, which the Summary does not count, so a tool's total there is higher.
 

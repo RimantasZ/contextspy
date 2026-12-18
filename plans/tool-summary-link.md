@@ -26,8 +26,8 @@ Not seen in these sessions, only suspected from `per_tool_tokens` (`analysis/cla
 The links appear only on the session page: `ToolBreakdownSection` takes an optional `sessionId`, and without it (Dashboard, Request detail) it renders as today. Use react-router `<Link>`.
 
 1. **Table:** the tool name in each "Exact tool values" row becomes a link to `/sessions/:id?view=tools&tab=tree&scope=session&node=tool:<name>`. Rows keep their colours and sorting; the link is the name only (the header buttons keep sorting). A row the tree does not list (a name that does not match) has no link; at least the `unknown` row.
-2. **Treemap:** cell click and keyboard behaviour stay unchanged. The selection details bar gets an "Open in Tools view →" link to the same URL as the table row. For the "Other" cell it opens the tree without a node. No link for a row the tree does not list.
-3. **Section header:** an "Open Tools view →" link next to the "Tool composition" title, to `?view=tools&tab=tree&scope=session`.
+2. **Treemap:** cell click and keyboard behaviour stay unchanged. The selection details bar gets an "Open in Tools view" link to the same URL as the table row. For the "Other" cell it opens the tree without a node. No link for a row the tree does not list.
+3. **Section header:** an "Open Tools view" link next to the "Tool composition" title, to `?view=tools&tab=tree&scope=session`.
 4. **Note on the numbers:** a footnote by the table, e.g. "The Tools view totals also include tool call tokens."
 5. `scope=session` is explicit because the summary is whole-session. It stays correct whether or not [tools-view-whole-session-first.md](unconfirmed_drafts/tools-view-whole-session-first.md) is built.
 6. A tool the tree does not know yields `found: false, reason: not_in_tree`: for a `?node=` link the view shows no message (that is only set for `?block=` links), drops `node` from the URL and stays on the unselected tree. No special handling needed.
@@ -51,8 +51,8 @@ Written 2026-12-18, not committed, not released, not checked in a browser.
 
 Done:
 - `lib/toolsViewLink.ts`: builds the URLs (`toolsViewHref`, `toolsViewLinks`); `unknown` has no link.
-- `ToolBreakdownSection` takes an optional `sessionId` (passed by `SessionDetail` only): tool names in the table are links, the section title has "Open Tools view →", a footnote says the Tools view totals include call tokens.
-- `ToolTreemap` takes optional `links`; the selection bar shows "Open in Tools view →" (the grouped "Other" cell opens the tree without a node). Cell click and keyboard behaviour are unchanged.
+- `ToolBreakdownSection` takes an optional `sessionId` (passed by `SessionDetail` only): tool names in the table are links, the section title has "Open Tools view", a footnote says the Tools view totals include call tokens.
+- `ToolTreemap` takes optional `links`; the selection bar shows "Open in Tools view" (the grouped "Other" cell opens the tree without a node). Cell click and keyboard behaviour are unchanged.
 - Tests: `lib/toolsViewLink.test.ts`, `components/ToolBreakdown.test.tsx`, two cases in `toolTree/ToolTree.test.tsx` (`?scope=session&node=tool:Bash` selects the tool; an unlisted tool leaves the tree unselected). The full vitest suite, `tsc` and eslint on the changed files pass.
 - `docs/hot-spots.md` (Tools page) and `docs/changelog.md` (0.7.2 section).
 
