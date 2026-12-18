@@ -208,7 +208,7 @@ Conversation scope: 2.1-2.2 s (4,032) and 0.22 s (673) with the membership alrea
 
 **Not done / not verified**
 - **No screenshot or scripted browser check** of the layout or the light/dark themes; automated checks are jsdom tests only. The user has used the tree and the tabs in a browser (their feedback drove the later layout changes), but no systematic pass was recorded.
-- No screenshot in the docs or README. The link from the session overview's tool summary is planned: see [unconfirmed_drafts/tool-summary-link.md](../unconfirmed_drafts/tool-summary-link.md). Opening the Tools view on the whole session without waiting for the conversation list is drafted in [unconfirmed_drafts/tools-view-whole-session-first.md](../unconfirmed_drafts/tools-view-whole-session-first.md) (not decided).
+- No screenshot in the docs or README. The link from the session overview's tool summary is planned: see [tool-summary-link.md](../tool-summary-link.md). Opening the Tools view on the whole session without waiting for the conversation list is drafted in [unconfirmed_drafts/tools-view-whole-session-first.md](../unconfirmed_drafts/tools-view-whole-session-first.md) (not decided).
 - The deep link was tested at service, endpoint and jsdom level against fixtures, not against the author's database.
 - Ollama (no tool blocks) is covered by a service test of a session without tool blocks and the generic empty-state text; there is no Ollama-specific fixture.
 - The look of the page waits for the user's Hot spots styling remarks (D23).

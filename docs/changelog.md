@@ -8,6 +8,8 @@
 - **Tools view tabs** ([#109](https://github.com/RimantasZ/contextspy/issues/109)): tables of the distinct tool
   definitions, calls and results with size, occurrences and total, next to the call tree. See the
   [guide](hot-spots.md#the-tools-page).
+- **Summary links to the Tools view** ([#109](https://github.com/RimantasZ/contextspy/issues/109)): the tool names in
+  the session Summary, and the treemap's selection bar, open the Tools view on that tool.
 - **Faster long sessions:**
   - The conversation analysis of a live session updates incrementally as requests arrive and uses less memory
     ([#101](https://github.com/RimantasZ/contextspy/issues/101)).
