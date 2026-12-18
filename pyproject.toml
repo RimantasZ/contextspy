@@ -1,6 +1,6 @@
 [project]
 name = "contextspy"
-version = "0.7.1"
+version = "0.7.2"
 description = "Context profiler for LLMs and AI agents - used to inspect context conents and reduce token costs"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -22,8 +22,9 @@ classifiers = [
     "Topic :: Internet :: Proxy Servers",
 ]
 dependencies = [
-    "mitmproxy>=10.0",
-    "certifi",
+    "mitmproxy>=12.3.1; python_version >= '3.12'",
+    "mitmproxy>=10.0; python_version < '3.12'",
+    "certifi>=2026.10.18",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.29",
     "sqlalchemy>=2.0",
