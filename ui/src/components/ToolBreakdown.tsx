@@ -1,7 +1,10 @@
 // Copyright 2026 Rimantas Zukaitis
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import type { ToolStat } from '../api/client'
 import { formatPercent } from '../lib/format'
+import { toolsViewLinks } from '../lib/toolsViewLink'
+import type { ToolsViewLinks } from '../lib/toolsViewLink'
 import { ToolTreemap, toolColor } from './ToolTreemap'
 
 type SortCol = 'tool' | 'def' | 'result' | 'total' | 'pct'
@@ -25,16 +28,26 @@ function SortHeader({ label, col, sortCol, sortDir, onSort, className = '' }: {
   )
 }
 
-function ToolBreakdownCharts({ tools, totalInputTokens }: { tools: ToolStat[]; totalInputTokens?: number }) {
+const LINK_CLASS = 'underline hover:text-[var(--text)]'
+
+function ToolBreakdownCharts({ tools, totalInputTokens, links }: { tools: ToolStat[]; totalInputTokens?: number; links?: ToolsViewLinks }) {
   return (
     <div className="panel">
-      <h3 className="section-title mb-3">Tool composition</h3>
-      <ToolTreemap tools={tools} totalInputTokens={totalInputTokens} />
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h3 className="section-title">Tool composition</h3>
+        {links && <Link to={links.all} className={`text-xs ${LINK_CLASS}`}>Open Tools view →</Link>}
+      </div>
+      <ToolTreemap tools={tools} totalInputTokens={totalInputTokens} links={links} />
     </div>
   )
 }
 
-function ToolBreakdownTable({ tools, totalInputTokens }: { tools: ToolStat[]; totalInputTokens?: number }) {
+function ToolName({ name, links }: { name: string; links?: ToolsViewLinks }) {
+  const href = links?.tool(name)
+  return href ? <Link to={href} className={`break-all ${LINK_CLASS}`}>{name}</Link> : <span className="break-all">{name}</span>
+}
+
+function ToolBreakdownTable({ tools, totalInputTokens, links }: { tools: ToolStat[]; totalInputTokens?: number; links?: ToolsViewLinks }) {
   const [sortCol, setSortCol] = useState<SortCol>('total')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const [showAll, setShowAll] = useState(false)
@@ -77,7 +90,7 @@ function ToolBreakdownTable({ tools, totalInputTokens }: { tools: ToolStat[]; to
           <tbody>
             {visible.map(({ tool, total: combined }) => (
               <tr key={tool.tool_name} className="border-b border-[var(--border)] last:border-0">
-                <td className="p-2"><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm border border-[var(--graphical-border)]" style={{ background: toolColor(tool.tool_name) }} /><span className="break-all">{tool.tool_name}</span></td>
+                <td className="p-2"><span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm border border-[var(--graphical-border)]" style={{ background: toolColor(tool.tool_name) }} /><ToolName name={tool.tool_name} links={links} /></td>
                 <td className="p-2 text-right tabular-nums">{tool.definition_tokens.toLocaleString()}</td>
                 <td className="p-2 text-right tabular-nums">{tool.result_tokens.toLocaleString()}</td>
                 <td className="p-2 text-right font-medium tabular-nums">{combined.toLocaleString()}</td>
@@ -87,23 +100,27 @@ function ToolBreakdownTable({ tools, totalInputTokens }: { tools: ToolStat[]; to
           </tbody>
         </table>
       </div>
+      {links && <p className="mt-2 text-[10px] text-[var(--text-muted)]">The Tools view totals also include tool call tokens, so they are higher than Total here.</p>}
     </div>
   )
 }
 
-export function ToolBreakdownSection({ tools, totalInputTokens, className = '' }: {
+export function ToolBreakdownSection({ tools, totalInputTokens, className = '', sessionId }: {
   tools: ToolStat[]
   totalInputTokens?: number
   className?: string
+  /** Set on the session page: the tools then link to that session's Tools view. */
+  sessionId?: string
 }) {
+  const links = useMemo(() => (sessionId ? toolsViewLinks(sessionId) : undefined), [sessionId])
   const total = tools.reduce((sum, tool) => sum + Math.max(0, tool.definition_tokens) + Math.max(0, tool.result_tokens), 0)
   if (total === 0) {
     return <div className={`panel flex min-h-52 items-center justify-center text-sm italic text-[var(--text-muted)] ${className}`}>No tool usage recorded yet.</div>
   }
   return (
     <section className={`grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2 ${className}`} aria-label="Tool breakdown">
-      <ToolBreakdownCharts tools={tools} totalInputTokens={totalInputTokens} />
-      <ToolBreakdownTable tools={tools} totalInputTokens={totalInputTokens} />
+      <ToolBreakdownCharts tools={tools} totalInputTokens={totalInputTokens} links={links} />
+      <ToolBreakdownTable tools={tools} totalInputTokens={totalInputTokens} links={links} />
     </section>
   )
 }

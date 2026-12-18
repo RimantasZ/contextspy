@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { ResponsiveContainer, Tooltip, Treemap } from 'recharts'
+import { Link } from 'react-router-dom'
 import type { ToolStat } from '../api/client'
 import { formatPercent } from '../lib/format'
+import type { ToolsViewLinks } from '../lib/toolsViewLink'
 
 interface ToolTreemapLeaf {
   name: 'Definitions' | 'Results'
@@ -90,6 +92,8 @@ interface ToolTreemapSelection {
   key: string
   label: string
   value: number
+  /** The tool of the cell; 'Other' for the grouped cell. */
+  toolName: string
 }
 
 interface TreemapTooltipProps {
@@ -143,6 +147,7 @@ function TreemapContent({
     key,
     label: detailLabel,
     value,
+    toolName: resolvedToolName,
   }
   const separatorPath = [
     x > 0 ? `M ${x} ${y} V ${y + height}` : '',
@@ -213,16 +218,22 @@ function ToolTreemapSelectionDetails({
   selected,
   totalToolTokens,
   totalInputTokens,
+  links,
+  grouped,
 }: {
   selected: ToolTreemapSelection | null
   totalToolTokens?: number
   totalInputTokens?: number
+  links?: ToolsViewLinks
+  /** Names of the tools behind the grouped 'Other' cell: its link opens the tree without a selection. */
+  grouped: boolean
 }) {
   if (!selected) return null
   const toolPercent = formatPercent(selected.value, totalToolTokens)
   const contextPercent = formatPercent(selected.value, totalInputTokens)
   const toolShare = toolPercent ? `${toolPercent} of tool footprint` : null
   const contextShare = contextPercent ? `${contextPercent} of context window` : null
+  const href = links && (grouped && selected.toolName === 'Other' ? links.all : links.tool(selected.toolName))
 
   return (
     <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-xs" role="status">
@@ -231,12 +242,13 @@ function ToolTreemapSelectionDetails({
         <span>{selected.value.toLocaleString()} tokens</span>
         {toolShare && <><span aria-hidden="true">·</span><span>{toolShare}</span></>}
         {contextShare && <><span aria-hidden="true">·</span><span>{contextShare}</span></>}
+        {href && <><span aria-hidden="true">·</span><Link to={href} className="underline hover:text-[var(--text)]">Open in Tools view →</Link></>}
       </span>
     </div>
   )
 }
 
-export function ToolTreemap({ tools, totalInputTokens }: { tools: ToolStat[]; totalInputTokens?: number }) {
+export function ToolTreemap({ tools, totalInputTokens, links }: { tools: ToolStat[]; totalInputTokens?: number; links?: ToolsViewLinks }) {
   const data = useMemo(() => buildToolTreemapData(tools), [tools])
   const total = data.reduce((sum, node) => sum + node.total, 0)
   const [selected, setSelected] = useState<ToolTreemapSelection | null>(null)
@@ -262,7 +274,7 @@ export function ToolTreemap({ tools, totalInputTokens }: { tools: ToolStat[]; to
           </Treemap>
         </ResponsiveContainer>
       </div>
-      <ToolTreemapSelectionDetails selected={selected} totalToolTokens={total} totalInputTokens={totalInputTokens} />
+      <ToolTreemapSelectionDetails selected={selected} totalToolTokens={total} totalInputTokens={totalInputTokens} links={links} grouped={data.some((node) => node.groupedCount !== undefined)} />
       <p className="mt-1 text-[10px] text-[var(--text-muted)]">Tools below 1% of tool tokens are grouped as Other. Rectangle area is token-linear; shades distinguish definitions and results.</p>
     </div>
   )

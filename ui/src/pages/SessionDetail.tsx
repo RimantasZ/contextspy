@@ -571,7 +571,7 @@ export default function SessionDetail() {
       </div>
 
       {/* Tool breakdown */}
-      <ToolBreakdownSection tools={toolStats.data?.tools ?? []} totalInputTokens={st?.tokens_total_input} />
+      <ToolBreakdownSection tools={toolStats.data?.tools ?? []} totalInputTokens={st?.tokens_total_input} sessionId={s.id} />
 
       {/* Requests table */}
       <div className="panel">

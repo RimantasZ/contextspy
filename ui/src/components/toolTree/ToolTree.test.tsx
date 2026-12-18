@@ -313,6 +313,26 @@ describe('ToolTree deep link', () => {
     expect(api.calls('/tool-tree')[0].searchParams.get('focus_node')).toBe('res:Bash|c1|x1')
   })
 
+  it('selects a tool opened from the session summary link (?scope=session&node=tool:Bash)', async () => {
+    const api = mockApi((url) => (url.pathname.endsWith('/children') ? null
+      : tree({ focus: { found: true, node: 'tool:Bash', path: ['tool:Bash'], chain: [] } })))
+    renderView('/sessions/s1?view=tools&tab=tree&scope=session&node=tool%3ABash')
+    await waitFor(() => expect(document.querySelector('[data-tree-key="tool:Bash"]')?.getAttribute('aria-selected')).toBe('true'))
+    const request = api.calls('/tool-tree')[0].searchParams
+    expect(request.get('focus_node')).toBe('tool:Bash')
+    expect(request.get('scope')).toBe('session')
+  })
+
+  it('keeps the tree unselected and drops ?node= for a summary link to a tool the tree does not list', async () => {
+    const api = mockApi((url) => (url.pathname.endsWith('/children') ? null
+      : tree({ focus: { found: false, reason: 'not_in_tree' } })))
+    renderView('/sessions/s1?view=tools&tab=tree&scope=session&node=tool%3Aunknown')
+    await screen.findByRole('treeitem', { name: /Bash/ })
+    await waitFor(() => expect(screen.getByTestId('location').textContent).not.toContain('node='))
+    expect(api.calls('/tool-tree')[0].searchParams.get('focus_node')).toBe('tool:unknown')
+    expect(document.querySelector('[aria-selected="true"]')).toBeNull()
+  })
+
   it('switches to the conversation of a block outside the scope and asks again once', async () => {
     const api = mockApi((url) => {
       if (url.pathname.endsWith('/children')) return null
