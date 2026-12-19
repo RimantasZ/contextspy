@@ -22,7 +22,7 @@ from typing import Any, Mapping, TYPE_CHECKING
 
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.orm import Session as OrmSession, load_only
+from sqlalchemy.orm import Session as OrmSession, defer, load_only
 
 from contextspy.analysis.blocks import BlockType, Direction
 from contextspy.db import session_lineage_service, trend_service
@@ -418,6 +418,15 @@ _SORT_COLUMNS = {
 }
 
 
+def request_metadata_query():
+    """Avoid loading potentially large capture bodies for summaries and statistics."""
+    return select(Request).options(
+        defer(Request.raw_request_body), defer(Request.raw_response_body),
+        defer(Request.canonical_request_body), defer(Request.canonical_response_body),
+        defer(Request.response_events),
+    )
+
+
 def list_requests(
     db: OrmSession,
     session_id: str | None = None,
@@ -432,7 +441,7 @@ def list_requests(
     limit: int = 50,
     offset: int = 0,
 ) -> list[Request]:
-    stmt = select(Request)
+    stmt = request_metadata_query()
     if sort_by == 'session':
         stmt = stmt.outerjoin(Session, Request.session_id == Session.id)
     if session_id is not None:
@@ -508,11 +517,14 @@ _CATEGORY_COLS = [
 
 
 def get_stats(db: OrmSession, session_id: str | None = None) -> dict:
-    q = select(Request)
+    q = request_metadata_query()
     if session_id is not None:
         q = q.where(Request.session_id == session_id)
-    rows = list(db.execute(q).scalars().all())
+    return stats_for_requests(list(db.scalars(q)))
 
+
+def stats_for_requests(rows: list[Request]) -> dict:
+    """Shared dashboard and comparison metrics for a single set of requests."""
     if not rows:
         return _empty_stats()
 
