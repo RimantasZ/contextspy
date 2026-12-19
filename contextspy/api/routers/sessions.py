@@ -14,12 +14,13 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from contextspy.api.websocket import ConnectionManager
-from contextspy.db import crud, hotspots_service, session_archive, tool_tree_service
+from contextspy.db import agent_graph, crud, hotspots_service, session_archive, tool_tree_service
 from contextspy.db.database import get_db
 
 router = APIRouter(tags=["sessions"])
@@ -78,6 +79,15 @@ def get_session(session_id: str):
             raise HTTPException(status_code=404, detail="Session not found")
         stats = crud.get_stats(db, session_id)
         return {"session": session.to_dict(), "stats": stats}
+
+
+@router.get("/sessions/{session_id}/agent-graph")
+def get_agent_graph(session_id: str, page: int = Query(0, ge=0),
+                    scope: Literal["all", "orchestration"] = "orchestration"):
+    with get_db() as db:
+        if not crud.get_session(db, session_id):
+            raise HTTPException(status_code=404, detail="Session not found")
+        return agent_graph.session_graph(db, session_id, page, scope)
 
 
 @router.get("/sessions/{session_id}/lineage")

@@ -738,7 +738,46 @@ function queryString(params: object): string {
   return qs.toString()
 }
 
+interface GraphLocation {
+  request_id: string
+  block_id: number | null
+  seq: number | null
+}
+
+interface AgentTransfer {
+  transfer_only?: boolean
+  source: number
+  target: number
+  shared_tokens?: number
+  returned_tokens?: number
+}
+
+export interface AgentGraphData {
+  calls: (GraphLocation & {
+    model: string | null
+    action: string
+    timed_out: boolean
+    input_tokens: number | null
+    cached_tokens: number | null
+    uncached_tokens: number | null
+    output_tokens: number | null
+  })[]
+  nodes: (GraphLocation & {
+    label: string
+    kind: 'thread' | 'event' | 'agent'
+    input_tokens?: number
+    usage?: { input: number | null; output: number | null }
+    result?: GraphLocation
+  })[]
+  edges: (AgentTransfer & { dotted: boolean })[]
+  sequence: (AgentTransfer & { event: number })[]
+  total: number
+  page_size: number
+}
+
 export const sessionsApi = {
+  agentGraph: (id: string, page: number, scope: 'all' | 'orchestration') =>
+    apiFetch<AgentGraphData>(`/sessions/${id}/agent-graph?page=${page}&scope=${scope}`),
   trend: (id: string) => apiFetch<SessionTrend>(`/sessions/${id}/trend`),
   list: () => apiFetch<{ sessions: Session[] }>('/sessions'),
   get: (id: string) => apiFetch<{ session: Session; stats: Stats }>(`/sessions/${id}`),
