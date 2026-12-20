@@ -6,12 +6,13 @@ import { sessionsApi } from '../../api/client'
 import type { ToolTreePage, ToolTreeParams, ToolTreeRow, ToolTreeScope, ToolTreeSort } from '../../api/client'
 import { useToolTree } from '../../api/hooks'
 import { BLOCK_VISUALS, visualForType } from '../../lib/blockVisuals'
+import { formatCount } from '../../lib/format'
 import { Tree } from '../ui/Tree'
 import type { TreeItem } from '../ui/Tree'
 import { barPercent } from '../hotspots/labelFit'
 import { KIND_LABELS, ToolTreeInfo } from './ToolTreeInfo'
 import { ToolTreeContents } from './ToolTreeContents'
-import { SORTS, ScopeSelect, SortSelect, WHOLE_SESSION, scopePatch } from './ToolsControls'
+import { ScopeSelect, SortSelect, WHOLE_SESSION, readParam, scopePatch, useToolsScope, useUrlUpdate } from './ToolsControls'
 import { useContentsScroll } from './useContentsScroll'
 
 const PAGE_SIZE = 50
@@ -32,14 +33,6 @@ interface StatusItem extends TreeItem { type: 'status'; text: string; retryFor: 
 type Item = RowItem | MoreItem | StatusItem
 
 type Focus = { block: number } | { node: string } | null
-
-function pick<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {
-  return allowed.includes(value as T) ? (value as T) : fallback
-}
-
-function fmt(value: number): string {
-  return value.toLocaleString()
-}
 
 /** Visible rows in order: expanded nodes are followed by their loaded children, then a "show more" row. */
 function flatten(
@@ -75,8 +68,16 @@ function flatten(
   return out
 }
 
+/** The kinds that are blocks look like the same block in Request detail; the others get a letter. */
+const BLOCK_TYPE_OF_KIND: Partial<Record<ToolTreeRow['kind'], 'tool_definition' | 'tool_call' | 'tool_result'>> = {
+  definition: 'tool_definition', invocation: 'tool_call', result: 'tool_result',
+}
+const GLYPH_OF_KIND: Partial<Record<ToolTreeRow['kind'], string>> = {
+  tool: 'T', source: 'S', definitions: 'D', nocalls: '⊘', unlinked: '?',
+}
+
 function NodeIcon({ row }: { row: ToolTreeRow }) {
-  const type = row.kind === 'definition' ? 'tool_definition' : row.kind === 'invocation' ? 'tool_call' : row.kind === 'result' ? 'tool_result' : null
+  const type = BLOCK_TYPE_OF_KIND[row.kind]
   if (type) {
     const visual = BLOCK_VISUALS[visualForType(type)]
     return (
@@ -84,7 +85,7 @@ function NodeIcon({ row }: { row: ToolTreeRow }) {
         className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[10px] font-semibold text-white">{visual.short}</span>
     )
   }
-  const glyph = row.kind === 'tool' ? 'T' : row.kind === 'source' ? 'S' : row.kind === 'nocalls' ? '⊘' : row.kind === 'unlinked' ? '?' : 'D'
+  const glyph = GLYPH_OF_KIND[row.kind] ?? '?'
   return (
     <span aria-hidden title={KIND_LABELS[row.kind]}
       className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--border)] bg-[var(--surface-muted)] text-[10px] font-semibold text-[var(--text-muted)]">{glyph}</span>
@@ -107,15 +108,15 @@ function RowContent({ item, selected }: { item: RowItem; selected: boolean }) {
         {row.kind === 'result' && row.content_purged && <span title="The text is no longer stored" className="app-badge">purged</span>}
         {row.kind === 'result' && row.preview && <span className="hidden min-w-0 truncate font-mono text-xs text-[var(--text-muted)] xl:inline">{row.preview}</span>}
       </span>
-      <span className="w-20 shrink-0 pl-2 text-right text-sm tabular-nums text-[var(--text-muted)]" title={row.size_tokens == null ? undefined : `${fmt(row.size_tokens)} tokens each`}>
-        {row.size_tokens == null ? '' : fmt(row.size_tokens)}
+      <span className="w-20 shrink-0 pl-2 text-right text-sm tabular-nums text-[var(--text-muted)]" title={row.size_tokens == null ? undefined : `${formatCount(row.size_tokens)} tokens each`}>
+        {row.size_tokens == null ? '' : formatCount(row.size_tokens)}
       </span>
-      <span className="w-16 shrink-0 pl-2 text-right text-sm tabular-nums text-[var(--text-muted)]" title={`${fmt(row.occurrence_count)} occurrences`}>
-        {row.kind === 'nocalls' ? '' : fmt(row.occurrence_count)}
+      <span className="w-20 shrink-0 pl-2 text-right text-sm tabular-nums text-[var(--text-muted)]" title={`${formatCount(row.occurrence_count)} occurrences`}>
+        {row.kind === 'nocalls' ? '' : formatCount(row.occurrence_count)}
       </span>
       {/* The "No calls" marker only states a fact: its tokens are the definition's, already counted above it. */}
-      <span className="w-28 shrink-0 pl-2 text-right tabular-nums font-semibold" title={row.kind === 'nocalls' ? undefined : `${fmt(row.total_tokens)} tokens in total`}>
-        {row.kind === 'nocalls' ? '' : fmt(row.total_tokens)}
+      <span className="w-28 shrink-0 pl-2 text-right tabular-nums font-semibold" title={row.kind === 'nocalls' ? undefined : `${formatCount(row.total_tokens)} tokens in total`}>
+        {row.kind === 'nocalls' ? '' : formatCount(row.total_tokens)}
       </span>
       {row.kind === 'nocalls' ? <span aria-hidden className="hidden h-1.5 w-16 shrink-0 sm:block" /> : (
         <span aria-hidden className="hidden h-1.5 w-16 shrink-0 rounded-sm bg-[var(--surface-muted)] sm:block" title={`${row.share_pct}% of the visible tokens of the scope`}>
@@ -129,7 +130,7 @@ function RowContent({ item, selected }: { item: RowItem; selected: boolean }) {
 function MoreContent({ item, onMore }: { item: MoreItem; onMore: () => void }) {
   return (
     <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-      <span className="flex-1">other ({fmt(item.remaining.count)} more) · {fmt(item.remaining.total_tokens)} tokens</span>
+      <span className="flex-1">other ({formatCount(item.remaining.count)} more) · {formatCount(item.remaining.total_tokens)} tokens</span>
       <button type="button" className="app-button-ghost min-h-7 px-2 py-0 text-xs" disabled={item.loading} onClick={(event) => { event.stopPropagation(); onMore() }}>
         {item.loading ? 'Loading…' : 'Show more'}
       </button>
@@ -151,9 +152,10 @@ interface BodyProps {
 function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSources, retried }: BodyProps) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const nodeParam = searchParams.get('node')
-  const blockParam = searchParams.get('block')
+  const [searchParams] = useSearchParams()
+  const update = useUrlUpdate()
+  const nodeParam = readParam(searchParams, 'node')
+  const blockParam = readParam(searchParams, 'block')
 
   // Where this mount starts: a deep link from Request detail (?block=) or a reload / shared link (?node=).
   const [focus] = useState<Focus>(() => (blockParam && /^\d+$/.test(blockParam) ? { block: Number(blockParam) } : nodeParam && !unusedOnly ? { node: nodeParam } : null))
@@ -172,17 +174,6 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSo
   }), [scope, conversation, sort, rootLimit, unusedOnly, showSources, focus])
   const query = useToolTree(sessionId, params)
   const data = query.data
-
-  const update = useCallback((patch: Record<string, string | null>) => {
-    setSearchParams((previous) => {
-      const next = new URLSearchParams(previous)
-      for (const [name, value] of Object.entries(patch)) {
-        if (value == null || value === '') next.delete(name)
-        else next.set(name, value)
-      }
-      return next
-    }, { replace: true })
-  }, [setSearchParams])
 
   // Apply the deep link once its response arrives: seed the loaded levels, expand the path, select and reveal the node.
   useEffect(() => {
@@ -238,6 +229,11 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSo
     if (!open && !loaded[key]) void load(key)
   }, [expanded, loaded, load])
 
+  const showMore = useCallback((item: MoreItem) => {
+    if (item.parent === null) setRootLimit((limit) => limit + PAGE_SIZE)
+    else void load(item.parent, loaded[item.parent]?.rows.length ?? 0)
+  }, [load, loaded])
+
   const items = useMemo(() => (data ? flatten(data, loaded, expanded, loading, failed) : []), [data, loaded, expanded, loading, failed])
   const selectedRow = useMemo(() => {
     const found = items.find((item): item is RowItem => item.type === 'row' && item.key === nodeParam)
@@ -268,17 +264,17 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSo
         {summary && (
           <div className="space-y-1 text-xs text-[var(--text-muted)]">
             <p>
-              {fmt(summary.tool_count)} tool{summary.tool_count === 1 ? '' : 's'} carry{summary.tool_count === 1 ? 'ies' : ''}{' '}
-              <strong className="text-[var(--text)]">{fmt(summary.tool_tokens_total)}</strong> of{' '}
-              <span title="Sum of the visible tokens of every block in every request of the scope; not the provider's billed total">{fmt(summary.visible_tokens_total)} visible tokens</span>
+              {formatCount(summary.tool_count)} tool{summary.tool_count === 1 ? '' : 's'} carry{summary.tool_count === 1 ? 'ies' : ''}{' '}
+              <strong className="text-[var(--text)]">{formatCount(summary.tool_tokens_total)}</strong> of{' '}
+              <span title="Sum of the visible tokens of every block in every request of the scope; not the provider's billed total">{formatCount(summary.visible_tokens_total)} visible tokens</span>
               {summary.visible_tokens_total > 0 && <> ({Math.round((1000 * summary.tool_tokens_total) / summary.visible_tokens_total) / 10}%)</>}
-              {' · '}{fmt(summary.scope_request_count)} request{summary.scope_request_count === 1 ? '' : 's'}
+              {' · '}{formatCount(summary.scope_request_count)} request{summary.scope_request_count === 1 ? '' : 's'}
             </p>
             {summary.unused.tools > 0 && (
               <p>
                 <button type="button" className="app-badge status-warning cursor-pointer" onClick={() => update({ unused: '1' })}
                   title="Show only the tools that were never called in this scope">
-                  {fmt(summary.unused.tools)} tool{summary.unused.tools === 1 ? '' : 's'} never called · {fmt(summary.unused.tokens)} tokens carried for nothing
+                  {formatCount(summary.unused.tools)} tool{summary.unused.tools === 1 ? '' : 's'} never called · {formatCount(summary.unused.tokens)} tokens carried for nothing
                 </button>
               </p>
             )}
@@ -303,7 +299,7 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSo
                 <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-muted)] py-1 pl-8 pr-2 text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
                   <span className="flex-1">Tool · source · invocation · result</span>
                   <span className="w-20 pl-2 text-right">{sort === 'size' ? 'Size ▾' : 'Size'}</span>
-                  <span className="w-16 pl-2 text-right">{sort === 'occurrences' ? 'Occ ▾' : 'Occ'}</span>
+                  <span className="w-20 pl-2 text-right">{sort === 'occurrences' ? 'Count ▾' : 'Count'}</span>
                   <span className="w-28 pl-2 text-right">{sort === 'total' ? 'Total ▾' : 'Total'}</span>
                   <span aria-hidden className="hidden w-16 sm:block" />
                 </div>
@@ -311,14 +307,14 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSo
                   items={items} label="Tools" selectedKey={nodeParam} revealKey={revealKey}
                   onSelect={(item) => {
                     if (item.type === 'row') update({ node: item.key })
-                    else if (item.type === 'more') { if (item.parent === null) setRootLimit((limit) => limit + PAGE_SIZE); else void load(item.parent, loaded[item.parent]?.rows.length ?? 0) }
+                    else if (item.type === 'more') showMore(item)
                     else if (item.retryFor) void load(item.retryFor)
                   }}
                   onToggle={(item) => { if (item.type === 'row') toggle(item.key) }}
                   renderItem={(item, state) => item.type === 'row'
                     ? <RowContent item={item} selected={state.selected} />
                     : item.type === 'more'
-                      ? <MoreContent item={item} onMore={() => { if (item.parent === null) setRootLimit((limit) => limit + PAGE_SIZE); else void load(item.parent, loaded[item.parent]?.rows.length ?? 0) }} />
+                      ? <MoreContent item={item} onMore={() => showMore(item)} />
                       : <span className="text-xs text-[var(--text-muted)]">{item.text}</span>}
                 />
               </>
@@ -345,12 +341,9 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSo
 export function ToolTree({ sessionId }: { sessionId: string }) {
   const [searchParams] = useSearchParams()
   const retried = useRef(false)
-  const sort = pick(searchParams.get('sort'), SORTS, 'occurrences')
-  const conversation = searchParams.get('conversation')
-  const scopeParam = searchParams.get('scope')
-  const scope: ToolTreeScope = conversation ? 'conversation' : scopeParam === 'session' ? 'session' : scopeParam === 'conversation' ? 'conversation' : 'auto'
-  const unusedOnly = searchParams.get('unused') === '1'
-  const showSources = searchParams.get('sources') === '1'
+  const { scope, conversation, sort } = useToolsScope()
+  const unusedOnly = readParam(searchParams, 'unused') === '1'
+  const showSources = readParam(searchParams, 'sources') === '1'
   // A new scope or sort order starts from a fresh tree (the selected node is re-expanded from ?node=).
   return (
     <ToolTreeBody key={[scope, conversation ?? '', sort, unusedOnly, showSources].join('|')} sessionId={sessionId} scope={scope}

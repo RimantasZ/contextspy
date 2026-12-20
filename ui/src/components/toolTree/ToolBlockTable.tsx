@@ -3,10 +3,11 @@ import type { KeyboardEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { BlockHotspotRow, HotspotParams, HotspotSort, ToolTreeRow, ToolTreeSort } from '../../api/client'
 import { useSessionHotspots } from '../../api/hooks'
+import { formatCount } from '../../lib/format'
 import { barPercent } from '../hotspots/labelFit'
 import { ToolTreeContents } from './ToolTreeContents'
 import { ToolTreeInfo } from './ToolTreeInfo'
-import { SORTS, ScopeSelect, SortSelect, WHOLE_SESSION, scopePatch, useUrlUpdate } from './ToolsControls'
+import { ScopeSelect, SortSelect, WHOLE_SESSION, readParam, scopePatch, useToolsScope, useUrlUpdate } from './ToolsControls'
 import { useContentsScroll } from './useContentsScroll'
 
 export type ToolBlockType = 'tool_definition' | 'tool_call' | 'tool_result'
@@ -17,10 +18,6 @@ const NOUNS: Record<ToolBlockType, { plural: string; kind: ToolTreeRow['kind'] }
   tool_result: { plural: 'tool results', kind: 'result' },
 }
 const HOTSPOT_SORT: Record<ToolTreeSort, HotspotSort> = { occurrences: 'occurrences', size: 'size', total: 'total_tokens' }
-
-function fmt(value: number): string {
-  return value.toLocaleString()
-}
 
 /** A block ranking row as the node the shared details and contents panels understand. */
 function asNode(row: BlockHotspotRow, kind: ToolTreeRow['kind']): ToolTreeRow {
@@ -53,17 +50,14 @@ export function ToolBlockTable({ sessionId, blockType }: { sessionId: string; bl
   const [searchParams] = useSearchParams()
   const update = useUrlUpdate()
   const noun = NOUNS[blockType]
-  const sort: ToolTreeSort = SORTS.includes(searchParams.get('sort') as ToolTreeSort) ? (searchParams.get('sort') as ToolTreeSort) : 'occurrences'
-  const conversation = searchParams.get('conversation')
-  const scopeParam = searchParams.get('scope')
-  const repeatedOnly = searchParams.get('repeated') !== '0'
-  const selectedKey = searchParams.get('node')
+  const { scope, conversation, sort } = useToolsScope()
+  const repeatedOnly = readParam(searchParams, 'repeated') !== '0'
+  const selectedKey = readParam(searchParams, 'node')
 
   const params = useMemo<Omit<HotspotParams, 'limit' | 'offset'>>(() => ({
     group: 'block', block_type: blockType, sort: HOTSPOT_SORT[sort], min_occurrences: repeatedOnly ? 2 : 0,
-    scope: conversation || scopeParam === 'conversation' ? 'conversation' : scopeParam === 'session' ? 'session' : 'auto',
-    conversation,
-  }), [blockType, sort, repeatedOnly, conversation, scopeParam])
+    scope, conversation,
+  }), [blockType, sort, repeatedOnly, scope, conversation])
   const query = useSessionHotspots(sessionId, params)
 
   const first = query.data?.pages[0]
@@ -97,11 +91,11 @@ export function ToolBlockTable({ sessionId, blockType }: { sessionId: string; bl
         </div>
         {last && first && (
           <p className="text-xs text-[var(--text-muted)]">
-            {fmt(first.total_rows)} distinct {noun.plural}{repeatedOnly ? ' carried more than once' : ''} ·{' '}
+            {formatCount(first.total_rows)} distinct {noun.plural}{repeatedOnly ? ' carried more than once' : ''} ·{' '}
             <span title="Sum of the visible tokens of every block in every request of the scope; not the provider's billed total">
-              {fmt(last.summary.returned_tokens)} of {fmt(last.summary.visible_tokens_total)} visible tokens
+              {formatCount(last.summary.returned_tokens)} of {formatCount(last.summary.visible_tokens_total)} visible tokens
             </span>
-            {' · '}{fmt(last.summary.scope_request_count)} request{last.summary.scope_request_count === 1 ? '' : 's'}
+            {' · '}{formatCount(last.summary.scope_request_count)} request{last.summary.scope_request_count === 1 ? '' : 's'}
           </p>
         )}
       </div>
@@ -122,7 +116,7 @@ export function ToolBlockTable({ sessionId, blockType }: { sessionId: string; bl
                   <tr className="h-7">
                     <th scope="col" className="pl-3 text-left font-medium">{blockType === 'tool_definition' ? 'Tool' : blockType === 'tool_call' ? 'Call' : 'Result'}</th>
                     {header('Size', 'size', 'w-20')}
-                    {header('Occ', 'occurrences', 'w-16')}
+                    {header('Count', 'occurrences', 'w-20')}
                     {header('Total', 'total', 'w-28')}
                     <th scope="col" aria-hidden className="hidden w-20 sm:table-cell" />
                   </tr>
@@ -143,11 +137,11 @@ export function ToolBlockTable({ sessionId, blockType }: { sessionId: string; bl
                             {row.content_purged && <span title="The text is no longer stored" className="app-badge shrink-0">purged</span>}
                           </span>
                         </td>
-                        <td className="pl-2 text-right text-sm tabular-nums text-[var(--text-muted)]" title={row.tokens_per_occurrence == null ? 'The occurrences differ in size' : `${fmt(row.tokens_per_occurrence)} tokens each`}>
-                          {row.tokens_per_occurrence == null ? 'varies' : fmt(row.tokens_per_occurrence)}
+                        <td className="pl-2 text-right text-sm tabular-nums text-[var(--text-muted)]" title={row.tokens_per_occurrence == null ? 'The occurrences differ in size' : `${formatCount(row.tokens_per_occurrence)} tokens each`}>
+                          {row.tokens_per_occurrence == null ? 'varies' : formatCount(row.tokens_per_occurrence)}
                         </td>
-                        <td className="pl-2 text-right text-sm tabular-nums text-[var(--text-muted)]" title={`${fmt(row.occurrence_count)} occurrences in ${fmt(row.request_count)} requests`}>{fmt(row.occurrence_count)}</td>
-                        <td className="pl-2 text-right text-sm font-semibold tabular-nums" title={`${fmt(row.total_tokens)} tokens in total`}>{fmt(row.total_tokens)}</td>
+                        <td className="pl-2 text-right text-sm tabular-nums text-[var(--text-muted)]" title={`${formatCount(row.occurrence_count)} occurrences in ${formatCount(row.request_count)} requests`}>{formatCount(row.occurrence_count)}</td>
+                        <td className="pl-2 text-right text-sm font-semibold tabular-nums" title={`${formatCount(row.total_tokens)} tokens in total`}>{formatCount(row.total_tokens)}</td>
                         <td aria-hidden className="hidden pl-2 pr-2 sm:table-cell" title={`${row.share_pct}% of the visible tokens of the scope`}>
                           <span className="block h-1.5 w-full rounded-sm bg-[var(--surface-muted)]">
                             <span className="block h-full rounded-sm bg-[var(--accent)]" style={{ width: `${barPercent(row.total_tokens, largest)}%`, minWidth: row.total_tokens > 0 ? 2 : 0 }} />

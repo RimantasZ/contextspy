@@ -3,10 +3,9 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { ToolBlockTable } from './ToolBlockTable'
 import type { ToolBlockType } from './ToolBlockTable'
 import { ToolTree } from './ToolTree'
-import { useUrlUpdate } from './ToolsControls'
+import { readParam, useUrlUpdate } from './ToolsControls'
 
-/** URL parameters this view owns (the session view parameters stay untouched). */
-export const TOOL_TREE_URL_PARAMS = ['tab', 'scope', 'conversation', 'sort', 'node', 'block', 'request', 'unused', 'sources', 'repeated'] as const
+export { TOOL_TREE_URL_PARAMS } from './ToolsControls'
 
 type Tab = 'definitions' | 'calls' | 'results' | 'tree'
 const TABS: { value: Tab; label: string }[] = [
@@ -27,7 +26,7 @@ const TABLE_TYPES: Record<Exclude<Tab, 'tree'>, ToolBlockType> = {
 export function ToolsView({ sessionId }: { sessionId: string }) {
   const [searchParams] = useSearchParams()
   const update = useUrlUpdate()
-  const requested = searchParams.get('tab')
+  const requested = readParam(searchParams, 'tab')
   const tab: Tab = TABS.some((entry) => entry.value === requested) ? (requested as Tab) : 'tree'
 
   return (

@@ -459,6 +459,19 @@ def test_focus_by_node_key_for_a_reload_and_unused_only_filter(db):
     assert only["summary"]["tool_count"] == 3                      # the summary does not depend on the filter
 
 
+def test_a_repeated_tool_call_id_in_one_request_does_not_count_its_result_twice(db):
+    _chain(db, 2)
+    for rid in ("r1", "r2"):
+        first = _block(db, rid, "tool_call", "c1", tokens=10, tool="Bash", call_id="dup", source="tool:Bash")
+        _block(db, rid, "tool_call", "c2", tokens=12, tool="Bash", call_id="dup", source="tool:Bash")
+        result = _block(db, rid, "tool_result", "x1", tokens=100, tool="Bash", call_id="dup", source="tool:Bash")
+    result_row = _by_key(_children(db, "inv:Bash|c1")["rows"])["res:Bash|c1|x1"]
+    assert (result_row["occurrence_count"], result_row["total_tokens"]) == (2, 200)   # once per request, not per duplicate
+    assert _children(db, "inv:Bash|c2")["rows"] == []                                 # attached to the first call only
+    focus = service.get_tool_tree(db, "s1", scope="session", focus_block=result)["focus"]
+    assert focus["found"] and focus["node"] == "res:Bash|c1|x1" and first                # the deep link agrees
+
+
 def test_focus_degrades_to_not_in_tree_when_a_level_lacks_the_focused_child(db, monkeypatch):
     ids = _scenario(db)
     ordered = tt.ToolTree.ordered_children

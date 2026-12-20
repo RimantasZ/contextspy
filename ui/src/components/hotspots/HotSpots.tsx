@@ -7,6 +7,7 @@ import type {
 } from '../../api/client'
 import { BLOCK_VISUALS, FILTERABLE_BLOCK_TYPES, visualForType } from '../../lib/blockVisuals'
 import { SegmentedControl } from '../ui/SegmentedControl'
+import { pickParam } from '../../lib/urlParams'
 import { CATEGORY_LABELS, CATEGORY_ORDER } from '../ContextBar'
 import { barPercent, ESTIMATED_CHAR_WIDTH, ESTIMATED_TRACK_WIDTH, labelPlacement, sharePct } from './labelFit'
 import type { LabelPlacement } from './labelFit'
@@ -21,10 +22,6 @@ const SORTS: HotspotSort[] = ['total_tokens', 'occurrences']
 const IN_CONTEXT: HotspotInContext[] = ['all', 'current', 'dropped']
 /** URL parameters this view owns (the session view parameters stay untouched). */
 export const HOTSPOT_URL_PARAMS = ['group', 'scope', 'conversation', 'sort', 'category', 'block_type', 'source', 'in_context', 'layout'] as const
-
-function pick<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {
-  return allowed.includes(value as T) ? (value as T) : fallback
-}
 
 function seq(value: number | null): string {
   return value == null ? '—' : `#${value}`
@@ -314,15 +311,15 @@ export function HotSpots({ sessionId }: { sessionId: string }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const group = pick(searchParams.get('group'), GROUPS, 'block')
-  const sort = pick(searchParams.get('sort'), SORTS, 'total_tokens')
+  const group = pickParam(searchParams.get('group'), GROUPS, 'block')
+  const sort = pickParam(searchParams.get('sort'), SORTS, 'total_tokens')
   const conversation = searchParams.get('conversation')
   const scope = searchParams.get('scope') === 'session' && !conversation ? 'session' : 'conversation'
   const category = group === 'block' ? searchParams.get('category') : null
   const blockType = group === 'block' ? searchParams.get('block_type') : null
   const source = group === 'block' ? searchParams.get('source') : null
-  const layout = pick<Layout>(searchParams.get('layout'), ['name', 'bar'], 'name')
-  const inContext = group === 'block' ? pick(searchParams.get('in_context'), IN_CONTEXT, 'all') : 'all'
+  const layout = pickParam<Layout>(searchParams.get('layout'), ['name', 'bar'], 'name')
+  const inContext = group === 'block' ? pickParam(searchParams.get('in_context'), IN_CONTEXT, 'all') : 'all'
 
   const params = useMemo<Omit<HotspotParams, 'limit' | 'offset'>>(() => ({
     group, sort, scope, conversation: scope === 'conversation' ? conversation : null,

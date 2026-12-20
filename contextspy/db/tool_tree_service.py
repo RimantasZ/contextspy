@@ -60,14 +60,19 @@ CALLS_SQL = (
     + _AGG.format(rid="rid", tokens="tokens", pos="pos", id="id")
     + " FROM tt_blocks WHERE bt = 'tool_call' GROUP BY 1, 2, 3"
 )
-# A result is linked to the call of the same request that has its tool_call_id. (Ids are unique per call; a
-# duplicated id inside one request would count its results twice.)
+# A result is linked to the call of the same request that has its tool_call_id. Some providers reuse an id inside one
+# request, so the calls are reduced to one per (request, id) first (the lowest block id; SQLite takes the bare columns
+# of a MIN() group from that row, and ``_focus_key`` picks the same call): a join on the raw calls would count the
+# result once per duplicate.
 RESULTS_SQL = (
     "SELECT COALESCE(c.tool_name, r.tool_name, :unknown_tool) AS tool, "
     "CASE WHEN c.id IS NULL THEN NULL ELSE COALESCE(c.hash, :unknown_hash) END AS call_hash, "
     "COALESCE(r.hash, :unknown_hash) AS h, "
     + _AGG.format(rid="r.rid", tokens="r.tokens", pos="r.pos", id="r.id")
-    + " FROM tt_blocks r LEFT JOIN tt_blocks c ON c.rid = r.rid AND c.call_id = r.call_id AND c.bt = 'tool_call' "
+    + " FROM tt_blocks r LEFT JOIN ("
+    "SELECT rid, call_id, tool_name, hash, MIN(id) AS id FROM tt_blocks "
+    "WHERE bt = 'tool_call' AND call_id IS NOT NULL GROUP BY rid, call_id"
+    ") c ON c.rid = r.rid AND c.call_id = r.call_id "
     "WHERE r.bt = 'tool_result' GROUP BY 1, 2, 3"
 )
 _UNKNOWN = {"unknown_tool": UNKNOWN_TOOL, "unknown_hash": UNKNOWN_HASH}
@@ -242,7 +247,7 @@ def _focus_key(db: OrmSession, block: BlockRecord) -> str | None:
             select(BlockRecord.tool_name, BlockRecord.content_hash).where(
                 BlockRecord.request_id == block.request_id, BlockRecord.tool_call_id == block.tool_call_id,
                 BlockRecord.block_type == "tool_call", BlockRecord.direction == "input",
-            ).limit(1)
+            ).order_by(BlockRecord.id).limit(1)
         ).first()
     if call is None:
         return unlinked_result_key(tool, hash_)

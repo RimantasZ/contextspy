@@ -1,16 +1,40 @@
 import { useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import type { ToolTreeSort } from '../../api/client'
+import { TOOL_TREE_SORTS } from '../../api/client'
+import type { ToolTreeScope, ToolTreeSort } from '../../api/client'
+import { pickParam } from '../../lib/urlParams'
+
+/**
+ * Every URL parameter the Tools view owns (the session view parameters stay untouched). The list is the one source:
+ * the session page clears it when the view changes, `useUrlUpdate` only accepts these names, and `readParam` reads them.
+ */
+export const TOOL_TREE_URL_PARAMS = ['tab', 'scope', 'conversation', 'sort', 'node', 'block', 'request', 'unused', 'sources', 'repeated'] as const
+export type ToolsParam = (typeof TOOL_TREE_URL_PARAMS)[number]
+
+export function readParam(searchParams: URLSearchParams, name: ToolsParam): string | null {
+  return searchParams.get(name)
+}
 
 export const WHOLE_SESSION = '__session'
-export const SORTS: ToolTreeSort[] = ['occurrences', 'size', 'total']
 
 export interface ScopeOption { key: string; code: string | null; request_count: number }
+
+/** Scope and sort of the Tools view as the URL names them; every tab reads them the same way. */
+export function useToolsScope(): { scope: ToolTreeScope; conversation: string | null; sort: ToolTreeSort } {
+  const [searchParams] = useSearchParams()
+  const conversation = readParam(searchParams, 'conversation')
+  const scopeParam = readParam(searchParams, 'scope')
+  // a named conversation wins; without one, only an explicit "session" / "conversation" leaves the automatic choice
+  const scope: ToolTreeScope = conversation || scopeParam === 'conversation' ? 'conversation' : scopeParam === 'session' ? 'session' : 'auto'
+  return { scope, conversation, sort: pickParam(readParam(searchParams, 'sort'), TOOL_TREE_SORTS, 'occurrences') }
+}
+
+type UrlPatch = Partial<Record<ToolsParam, string | null>>
 
 /** URL parameter changes (`null` removes one), replacing the history entry so tab and scope changes do not pile up. */
 export function useUrlUpdate() {
   const [, setSearchParams] = useSearchParams()
-  return useCallback((patch: Record<string, string | null>) => {
+  return useCallback((patch: UrlPatch) => {
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous)
       for (const [name, value] of Object.entries(patch)) {
@@ -23,7 +47,7 @@ export function useUrlUpdate() {
 }
 
 /** The URL change for a scope select value (a conversation key or the whole session). */
-export function scopePatch(value: string): Record<string, string | null> {
+export function scopePatch(value: string): UrlPatch {
   return value === WHOLE_SESSION ? { scope: 'session', conversation: null, block: null } : { scope: null, conversation: value, block: null }
 }
 
@@ -46,14 +70,14 @@ export function ScopeSelect({ conversations, value, onChange }: {
   )
 }
 
+const SORT_LABELS: Record<ToolTreeSort, string> = { occurrences: 'Count', size: 'Size', total: 'Total' }
+
 export function SortSelect({ value, onChange }: { value: ToolTreeSort; onChange: (value: ToolTreeSort) => void }) {
   return (
     <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
       Sort by
       <select aria-label="Sort by" className="app-field min-h-8 py-1 text-xs" value={value} onChange={(event) => onChange(event.target.value as ToolTreeSort)}>
-        <option value="occurrences">Occurrences</option>
-        <option value="size">Size</option>
-        <option value="total">Total</option>
+        {TOOL_TREE_SORTS.map((sort) => <option key={sort} value={sort}>{SORT_LABELS[sort]}</option>)}
       </select>
     </label>
   )

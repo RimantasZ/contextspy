@@ -106,7 +106,7 @@ describe('ToolBlockTable', () => {
     const api = mockApi(() => hotspots([blockRow(), blockRow({ key: 'hash-read', tool_name: 'Read', occurrence_count: 7, total_tokens: 700, tokens_per_occurrence: 100, share_pct: 0.1 })]))
     renderView('/sessions/s1?view=tools&tab=definitions')
     const table = await screen.findByRole('grid', { name: 'Distinct tool definitions' })
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Tool', 'Size', 'Occ ▾', 'Total'])
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Tool', 'Size', 'Count ▾', 'Total'])
     const bash = within(table).getByText('Bash').closest('tr') as HTMLElement
     expect(within(bash).getByText('12,000')).toBeTruthy()
     expect(within(bash).getByText('54')).toBeTruthy()

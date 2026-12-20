@@ -26,6 +26,16 @@ from contextspy.db.ttl_cache import invalidate_session_caches
 router = APIRouter(tags=["sessions"])
 
 
+def _one_of(values) -> str:
+    """A ``Query`` pattern accepting exactly ``values``: the services own the vocabularies, the routes do not retype them."""
+    return "^(" + "|".join(values) + ")$"
+
+
+_ANALYSIS_SCOPE = _one_of(tool_tree_service.SCOPES)  # Hot spots and the tool tree resolve scopes the same way
+_HOTSPOT_SORT = _one_of(hotspots_service.SORTS)
+_TREE_SORT = _one_of(tool_tree_service.SORTS)
+
+
 class CreateSessionRequest(BaseModel):
     name: str
 
@@ -156,9 +166,9 @@ def get_session_conversation_requests(
 def get_session_hotspots(
     session_id: str,
     group: str = Query(default="block", pattern="^(block|source|file)$"),
-    scope: str = Query(default="conversation", pattern="^(auto|conversation|session)$"),
+    scope: str = Query(default="conversation", pattern=_ANALYSIS_SCOPE),
     conversation: str | None = Query(default=None, max_length=512),
-    sort: str = Query(default="total_tokens", pattern="^(total_tokens|occurrences|size)$"),
+    sort: str = Query(default="total_tokens", pattern=_HOTSPOT_SORT),
     category: str | None = Query(default=None, max_length=64),
     block_type: str | None = Query(default=None, max_length=64),
     source: str | None = Query(default=None, max_length=256),
@@ -184,9 +194,9 @@ def get_session_hotspots(
 @router.get("/sessions/{session_id}/tool-tree")
 def get_session_tool_tree(
     session_id: str,
-    scope: str = Query(default="auto", pattern="^(auto|conversation|session)$"),
+    scope: str = Query(default="auto", pattern=_ANALYSIS_SCOPE),
     conversation: str | None = Query(default=None, max_length=512),
-    sort: str = Query(default="occurrences", pattern="^(occurrences|size|total)$"),
+    sort: str = Query(default="occurrences", pattern=_TREE_SORT),
     limit: int = Query(default=tool_tree_service.DEFAULT_LIMIT, ge=1, le=tool_tree_service.MAX_LIMIT),
     focus_block: int | None = Query(default=None, ge=1),
     focus_node: str | None = Query(default=None, max_length=1024),
@@ -208,9 +218,9 @@ def get_session_tool_tree(
 def get_session_tool_tree_children(
     session_id: str,
     node: str = Query(max_length=1024),
-    scope: str = Query(default="auto", pattern="^(auto|conversation|session)$"),
+    scope: str = Query(default="auto", pattern=_ANALYSIS_SCOPE),
     conversation: str | None = Query(default=None, max_length=512),
-    sort: str = Query(default="occurrences", pattern="^(occurrences|size|total)$"),
+    sort: str = Query(default="occurrences", pattern=_TREE_SORT),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=tool_tree_service.DEFAULT_LIMIT, ge=1, le=tool_tree_service.MAX_LIMIT),
     sources: bool = False,

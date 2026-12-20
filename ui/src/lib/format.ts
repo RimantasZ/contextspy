@@ -78,3 +78,8 @@ export function apiErrorDetail(error: unknown): string {
   } catch { /* not a JSON error body */ }
   return message
 }
+
+/** A count with the locale's digit grouping (tokens, occurrences, requests). */
+export function formatCount(value: number): string {
+  return value.toLocaleString()
+}

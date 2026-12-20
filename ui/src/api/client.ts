@@ -486,7 +486,9 @@ export type SessionHotspots =
   | (HotspotsResponseBase & { group: 'source'; rows: SourceHotspotRow[] })
   | (HotspotsResponseBase & { group: 'file'; rows: FileHotspotRow[] })
 
-export type ToolTreeSort = 'occurrences' | 'size' | 'total'
+/** Mirrors `SORTS` in contextspy/analysis/tool_tree.py (the API validates `sort` against it). */
+export const TOOL_TREE_SORTS = ['occurrences', 'size', 'total'] as const
+export type ToolTreeSort = (typeof TOOL_TREE_SORTS)[number]
 export type ToolTreeScope = 'auto' | 'conversation' | 'session'
 type ToolTreeKind =
   | 'tool' | 'source' | 'definitions' | 'definition' | 'nocalls' | 'unlinked' | 'invocation' | 'result'
