@@ -8,8 +8,12 @@ export interface ToolsViewLinks {
   tool: (toolName: string) => string | null
 }
 
-// The summary names a tool without a name `unknown`; the tree calls the same group `(unknown)`.
-const NOT_IN_TREE = new Set(['unknown'])
+/**
+ * What the tool summary calls a tool definition without a name (`per_tool_tokens` in analysis/classifier.py;
+ * tests/test_tool_tree.py pins the spelling). The tree files the same blocks under `(unknown)` together with unnamed
+ * calls and results, so the summary row has no tree node of its own to open.
+ */
+const UNNAMED_TOOL = 'unknown'
 
 export function toolsViewHref(sessionId: string, toolName?: string): string {
   const params = new URLSearchParams({ view: 'tools', tab: 'tree', scope: 'session' })
@@ -20,6 +24,6 @@ export function toolsViewHref(sessionId: string, toolName?: string): string {
 export function toolsViewLinks(sessionId: string): ToolsViewLinks {
   return {
     all: toolsViewHref(sessionId),
-    tool: (toolName) => (NOT_IN_TREE.has(toolName) ? null : toolsViewHref(sessionId, toolName)),
+    tool: (toolName) => (toolName === UNNAMED_TOOL ? null : toolsViewHref(sessionId, toolName)),
   }
 }

@@ -246,7 +246,7 @@ def _aggregate(
 
 
 def _page(
-    aggregate: _Aggregate, sort: str, in_context: str, limit: int, offset: int, min_occurrences: int = 0,
+    aggregate: _Aggregate, group: str, sort: str, in_context: str, limit: int, offset: int, min_occurrences: int = 0,
 ) -> tuple[list[dict], int]:
     """The filtered, sorted page of aggregate rows and the number of rows before paging.
 
@@ -262,7 +262,7 @@ def _page(
             rows = [r for r in rows if r["latest_key"] // POSITION_SHIFT == last_position]
         else:
             rows = [r for r in rows if r["latest_key"] // POSITION_SHIFT < last_position]
-    if sort == "size" and rows and "tmax" in rows[0]:
+    if sort == "size" and group == "block":  # only block rows carry the size of their largest occurrence
         ordered = sorted(rows, key=lambda r: (-r["tmax"], -r["total"], r["k"]))
     elif sort in ("total_tokens", "size"):
         ordered = sorted(rows, key=lambda r: (-r["total"], -r["occ"], r["k"]))
@@ -283,7 +283,7 @@ def get_session_hotspots(
     aggregate = _aggregate(db, session_id, group, scope, conversation, category, block_type, source)
     resolved, total = aggregate.resolved, aggregate.total
     last_position = len(resolved.requests) - 1
-    page, total_rows = _page(aggregate, sort, in_context, limit, offset, min_occurrences)
+    page, total_rows = _page(aggregate, group, sort, in_context, limit, offset, min_occurrences)
     pointers = [
         unpack_latest(r["latest_key"])[1] if group != "source" else unpack_latest(r["largest_key"])[1]
         for r in page

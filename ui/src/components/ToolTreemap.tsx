@@ -13,6 +13,8 @@ interface ToolTreemapLeaf {
   value: number
   total: number
   fill: string
+  /** True on the leaves of the grouped "Other" cell (so a real tool named "Other" is not mistaken for it). */
+  grouped?: true
 }
 
 interface ToolTreemapNode {
@@ -33,8 +35,14 @@ function hashString(value: string): number {
   return hash >>> 0
 }
 
-export function toolColor(toolName: string, variant: 'base' | 'definition' | 'result' = 'base'): string {
-  if (toolName === 'Other') return variant === 'result' ? 'var(--tool-other-result)' : 'var(--tool-other-definition)'
+type ColorVariant = 'base' | 'definition' | 'result'
+
+/** The neutral colours of the grouped "Other" cell, apart from the hash colours every tool gets. */
+function groupedColor(variant: ColorVariant): string {
+  return variant === 'result' ? 'var(--tool-other-result)' : 'var(--tool-other-definition)'
+}
+
+export function toolColor(toolName: string, variant: ColorVariant = 'base'): string {
   const hue = hashString(toolName) % 360
   return `hsl(${hue} var(--tool-color-saturation) var(--tool-fill-${variant}))`
 }
@@ -63,10 +71,10 @@ export function buildToolTreemapData(tools: ToolStat[], threshold = 0.01): ToolT
     const result = grouped.reduce((sum, tool) => sum + tool.result_tokens, 0)
     const total = definition + result
     nodes.push({
-      name: 'Other', value: total, total, fill: toolColor('Other'), groupedCount: grouped.length,
+      name: 'Other', value: total, total, fill: groupedColor('base'), groupedCount: grouped.length,
       children: [
-        ...(definition > 0 ? [{ name: 'Definitions' as const, toolName: 'Other', category: 'definition' as const, value: definition, total, fill: toolColor('Other', 'definition') }] : []),
-        ...(result > 0 ? [{ name: 'Results' as const, toolName: 'Other', category: 'result' as const, value: result, total, fill: toolColor('Other', 'result') }] : []),
+        ...(definition > 0 ? [{ name: 'Definitions' as const, toolName: 'Other', category: 'definition' as const, value: definition, total, fill: groupedColor('definition'), grouped: true as const }] : []),
+        ...(result > 0 ? [{ name: 'Results' as const, toolName: 'Other', category: 'result' as const, value: result, total, fill: groupedColor('result'), grouped: true as const }] : []),
       ],
     })
   }
@@ -84,6 +92,7 @@ interface ContentProps {
   fill?: string
   toolName?: string
   category?: string
+  grouped?: boolean
   selectedKey?: string | null
   onSelect?: (selection: ToolTreemapSelection) => void
 }
@@ -92,8 +101,10 @@ interface ToolTreemapSelection {
   key: string
   label: string
   value: number
-  /** The tool of the cell; 'Other' for the grouped cell. */
+  /** The tool of the cell (the label 'Other' for the grouped cell). */
   toolName: string
+  /** The cell stands for several small tools, not for one tool. */
+  grouped: boolean
 }
 
 interface TreemapTooltipProps {
@@ -132,6 +143,7 @@ function TreemapContent({
   fill = 'var(--block-other)',
   toolName,
   category,
+  grouped = false,
   selectedKey,
   onSelect,
 }: ContentProps) {
@@ -141,13 +153,14 @@ function TreemapContent({
   const label = toolName
   const resolvedToolName = toolName ?? name
   const resolvedCategory = category === 'definition' ? 'definition' : 'result'
-  const key = `${resolvedToolName}:${resolvedCategory}`
+  const key = `${grouped ? 'grouped' : 'tool'}:${resolvedToolName}:${resolvedCategory}`
   const detailLabel = toolTreemapItemLabel(resolvedToolName, name)
   const selection: ToolTreemapSelection = {
     key,
     label: detailLabel,
     value,
     toolName: resolvedToolName,
+    grouped,
   }
   const separatorPath = [
     x > 0 ? `M ${x} ${y} V ${y + height}` : '',
@@ -219,21 +232,19 @@ function ToolTreemapSelectionDetails({
   totalToolTokens,
   totalInputTokens,
   links,
-  grouped,
 }: {
   selected: ToolTreemapSelection | null
   totalToolTokens?: number
   totalInputTokens?: number
   links?: ToolsViewLinks
-  /** Names of the tools behind the grouped 'Other' cell: its link opens the tree without a selection. */
-  grouped: boolean
 }) {
   if (!selected) return null
   const toolPercent = formatPercent(selected.value, totalToolTokens)
   const contextPercent = formatPercent(selected.value, totalInputTokens)
   const toolShare = toolPercent ? `${toolPercent} of tool footprint` : null
   const contextShare = contextPercent ? `${contextPercent} of context window` : null
-  const href = links && (grouped && selected.toolName === 'Other' ? links.all : links.tool(selected.toolName))
+  // the grouped cell has no single tool: its link opens the tree without a selection
+  const href = links && (selected.grouped ? links.all : links.tool(selected.toolName))
 
   return (
     <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-xs" role="status">
@@ -274,7 +285,7 @@ export function ToolTreemap({ tools, totalInputTokens, links }: { tools: ToolSta
           </Treemap>
         </ResponsiveContainer>
       </div>
-      <ToolTreemapSelectionDetails selected={selected} totalToolTokens={total} totalInputTokens={totalInputTokens} links={links} grouped={data.some((node) => node.groupedCount !== undefined)} />
+      <ToolTreemapSelectionDetails selected={selected} totalToolTokens={total} totalInputTokens={totalInputTokens} links={links} />
       <p className="mt-1 text-[10px] text-[var(--text-muted)]">Tools below 1% of tool tokens are grouped as Other. Rectangle area is token-linear; shades distinguish definitions and results.</p>
     </div>
   )

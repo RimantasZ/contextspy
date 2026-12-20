@@ -472,6 +472,24 @@ def test_a_repeated_tool_call_id_in_one_request_does_not_count_its_result_twice(
     assert focus["found"] and focus["node"] == "res:Bash|c1|x1" and first                # the deep link agrees
 
 
+def test_unnamed_tool_spellings_the_ui_link_depends_on(db):
+    """The tool summary calls an unnamed definition ``unknown`` (``ui/src/lib/toolsViewLink.ts`` has no link for it);
+    the tree files the same blocks under ``(unknown)``. Update that file if either spelling changes."""
+    from contextspy.analysis.blocks import AnalyzedRequest, Block, BlockType, Direction, Usage
+    from contextspy.analysis.classifier import per_tool_tokens
+
+    unnamed = Block.make(Direction.INPUT, BlockType.TOOL_DEFINITION, "{}")
+    assert unnamed.tool_name is None
+    rows = per_tool_tokens(AnalyzedRequest(model="m", input_blocks=[unnamed], output_blocks=[], usage=Usage(), tool_call_map={}))
+    assert [row["tool_name"] for row in rows] == ["unknown"]
+
+    _chain(db, 2)
+    for rid in ("r1", "r2"):
+        _block(db, rid, "tool_definition", "dU", tokens=20, tool=None)
+    keys = [row["key"] for row in service.get_tool_tree(db, "s1", scope="session")["rows"]]
+    assert keys == ["tool:(unknown)"] and tt.UNKNOWN_TOOL == "(unknown)"
+
+
 def test_focus_degrades_to_not_in_tree_when_a_level_lacks_the_focused_child(db, monkeypatch):
     ids = _scenario(db)
     ordered = tt.ToolTree.ordered_children

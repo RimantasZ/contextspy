@@ -91,4 +91,17 @@ describe('tool breakdown links to the Tools view', () => {
     expect(screen.getByText('50 tokens')).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Open in Tools view' })).toBeNull()
   })
+
+  it('tells a real tool named Other from the grouped cell', async () => {
+    const withOther = [
+      { tool_name: 'Other', definition_tokens: 300, result_tokens: 600 },
+      { tool_name: 'tiny', definition_tokens: 1, result_tokens: 1 },
+      { tool_name: 'tiny2', definition_tokens: 2, result_tokens: 1 },
+    ]
+    render(<MemoryRouter><ToolBreakdownSection tools={withOther} totalInputTokens={5000} sessionId="s1" /></MemoryRouter>)
+    await userEvent.click(screen.getByRole('button', { name: 'Other results, 600 tokens' }))
+    expect(hrefOf(screen.getByRole('link', { name: 'Open in Tools view' })).searchParams.get('node')).toBe('tool:Other')
+    await userEvent.click(screen.getByRole('button', { name: 'Other definitions, 3 tokens' }))
+    expect(hrefOf(screen.getByRole('link', { name: 'Open in Tools view' })).searchParams.has('node')).toBe(false)
+  })
 })

@@ -1,10 +1,11 @@
 import { useMemo } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import type { BlockHotspotRow, HotspotParams, HotspotSort, ToolTreeRow, ToolTreeSort } from '../../api/client'
+import type { BlockHotspotRow, HotspotParams, ToolTreeRow, ToolTreeSort } from '../../api/client'
 import { useSessionHotspots } from '../../api/hooks'
 import { formatCount } from '../../lib/format'
 import { barPercent } from '../hotspots/labelFit'
+import { HOTSPOT_SORT, REPEATED_MIN_OCCURRENCES, blockRowToNode } from './hotspotsAdapter'
 import { ToolTreeContents } from './ToolTreeContents'
 import { ToolTreeInfo } from './ToolTreeInfo'
 import { ScopeSelect, SortSelect, WHOLE_SESSION, readParam, scopePatch, useToolsScope, useUrlUpdate } from './ToolsControls'
@@ -16,18 +17,6 @@ const NOUNS: Record<ToolBlockType, { plural: string; kind: ToolTreeRow['kind'] }
   tool_definition: { plural: 'tool definitions', kind: 'definition' },
   tool_call: { plural: 'tool calls', kind: 'invocation' },
   tool_result: { plural: 'tool results', kind: 'result' },
-}
-const HOTSPOT_SORT: Record<ToolTreeSort, HotspotSort> = { occurrences: 'occurrences', size: 'size', total: 'total_tokens' }
-
-/** A block ranking row as the node the shared details and contents panels understand. */
-function asNode(row: BlockHotspotRow, kind: ToolTreeRow['kind']): ToolTreeRow {
-  return {
-    key: row.key, kind, label: row.label ?? row.block_type ?? 'Block', tool_name: row.tool_name ?? 'unknown tool', source_key: row.source_key,
-    size_tokens: row.tokens_per_occurrence, occurrence_count: row.occurrence_count, request_count: row.request_count,
-    total_tokens: row.total_tokens, share_pct: row.share_pct, child_count: 0, unused: false,
-    first_seen_session_seq: row.first_seen_session_seq, last_seen_session_seq: row.last_seen_session_seq,
-    latest: row.latest, preview: row.preview, content_purged: row.content_purged,
-  }
 }
 
 function moveFocus(event: KeyboardEvent<HTMLTableRowElement>, onSelect: () => void) {
@@ -55,7 +44,7 @@ export function ToolBlockTable({ sessionId, blockType }: { sessionId: string; bl
   const selectedKey = readParam(searchParams, 'node')
 
   const params = useMemo<Omit<HotspotParams, 'limit' | 'offset'>>(() => ({
-    group: 'block', block_type: blockType, sort: HOTSPOT_SORT[sort], min_occurrences: repeatedOnly ? 2 : 0,
+    group: 'block', block_type: blockType, sort: HOTSPOT_SORT[sort], min_occurrences: repeatedOnly ? REPEATED_MIN_OCCURRENCES : 0,
     scope, conversation,
   }), [blockType, sort, repeatedOnly, scope, conversation])
   const query = useSessionHotspots(sessionId, params)
@@ -64,7 +53,7 @@ export function ToolBlockTable({ sessionId, blockType }: { sessionId: string; bl
   const last = query.data?.pages[query.data.pages.length - 1]
   const rows = useMemo(() => (query.data?.pages ?? []).flatMap((page) => page.rows as BlockHotspotRow[]), [query.data])
   const selected = rows.find((row) => row.key === selectedKey) ?? null
-  const selectedNode = selected ? asNode(selected, noun.kind) : null
+  const selectedNode = selected ? blockRowToNode(selected, noun.kind) : null
   const selectedConversation = first?.conversations.find((c) => c.selected)?.key ?? ''
   const scopeValue = first?.scope === 'session' ? WHOLE_SESSION : selectedConversation
   const scopeLabel = first?.scope === 'session' ? 'the whole session' : `conversation ${first?.conversations.find((c) => c.selected)?.code ?? ''}`.trim()

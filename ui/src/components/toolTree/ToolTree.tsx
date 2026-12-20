@@ -3,17 +3,17 @@ import type { MutableRefObject } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { sessionsApi } from '../../api/client'
-import type { ToolTreePage, ToolTreeParams, ToolTreeRow, ToolTreeScope, ToolTreeSort } from '../../api/client'
+import type { ToolTreeParams, ToolTreeRow, ToolTreeScope, ToolTreeSort } from '../../api/client'
 import { useToolTree } from '../../api/hooks'
 import { BLOCK_VISUALS, visualForType } from '../../lib/blockVisuals'
 import { formatCount } from '../../lib/format'
 import { Tree } from '../ui/Tree'
-import type { TreeItem } from '../ui/Tree'
-import { barPercent } from '../hotspots/labelFit'
 import { KIND_LABELS, ToolTreeInfo } from './ToolTreeInfo'
 import { ToolTreeContents } from './ToolTreeContents'
 import { ScopeSelect, SortSelect, WHOLE_SESSION, readParam, scopePatch, useToolsScope, useUrlUpdate } from './ToolsControls'
 import { useContentsScroll } from './useContentsScroll'
+import { useLazyTree } from './useLazyTree'
+import type { Item, MoreItem, RowItem } from './toolTreeItems'
 
 const PAGE_SIZE = 50
 const SCOPE_NOTES: Record<string, string> = {
@@ -27,46 +27,7 @@ const FOCUS_MESSAGES: Record<string, string> = {
   outside_scope: 'That block is outside the selected scope.',
 }
 
-interface RowItem extends TreeItem { type: 'row'; row: ToolTreeRow; barPct: number }
-interface MoreItem extends TreeItem { type: 'more'; parent: string | null; remaining: ToolTreePage['remaining']; loading: boolean }
-interface StatusItem extends TreeItem { type: 'status'; text: string; retryFor: string | null }
-type Item = RowItem | MoreItem | StatusItem
-
 type Focus = { block: number } | { node: string } | null
-
-/** Visible rows in order: expanded nodes are followed by their loaded children, then a "show more" row. */
-function flatten(
-  rootPage: { rows: ToolTreeRow[]; has_more: boolean; remaining: ToolTreePage['remaining'] },
-  loaded: Record<string, ToolTreePage>, expanded: ReadonlySet<string>, loading: ReadonlySet<string>, failed: ReadonlySet<string>,
-): Item[] {
-  const out: Item[] = []
-  const walk = (rows: ToolTreeRow[], parent: ToolTreeRow | null, level: number) => {
-    const largest = Math.max(0, ...rows.map((row) => row.total_tokens))
-    for (const row of rows) {
-      const expandable = row.child_count > 0
-      const isExpanded = expandable && expanded.has(row.key)
-      const barPct = barPercent(row.total_tokens, parent ? parent.total_tokens : largest)
-      out.push({ type: 'row', key: row.key, parentKey: parent?.key ?? null, level, expandable, expanded: isExpanded, row, barPct })
-      if (!isExpanded) continue
-      const page = loaded[row.key]
-      if (failed.has(row.key)) {
-        out.push({ type: 'status', key: `error:${row.key}`, parentKey: row.key, level: level + 1, expandable: false, expanded: false, text: 'Could not load. Select to retry.', retryFor: row.key })
-      } else if (!page) {
-        out.push({ type: 'status', key: `loading:${row.key}`, parentKey: row.key, level: level + 1, expandable: false, expanded: false, selectable: false, text: 'Loading…', retryFor: null })
-      } else {
-        walk(page.rows, row, level + 1)
-        if (page.has_more) {
-          out.push({ type: 'more', key: `more:${row.key}`, parentKey: row.key, level: level + 1, expandable: false, expanded: false, parent: row.key, remaining: page.remaining, loading: loading.has(row.key) })
-        }
-      }
-    }
-  }
-  walk(rootPage.rows, null, 0)
-  if (rootPage.has_more) {
-    out.push({ type: 'more', key: 'more:', parentKey: null, level: 0, expandable: false, expanded: false, parent: null, remaining: rootPage.remaining, loading: false })
-  }
-  return out
-}
 
 /** The kinds that are blocks look like the same block in Request detail; the others get a letter. */
 const BLOCK_TYPE_OF_KIND: Partial<Record<ToolTreeRow['kind'], 'tool_definition' | 'tool_call' | 'tool_result'>> = {
@@ -161,10 +122,6 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSo
   const [focus] = useState<Focus>(() => (blockParam && /^\d+$/.test(blockParam) ? { block: Number(blockParam) } : nodeParam && !unusedOnly ? { node: nodeParam } : null))
   const applied = useRef(false)
   const [rootLimit, setRootLimit] = useState(PAGE_SIZE)
-  const [loaded, setLoaded] = useState<Record<string, ToolTreePage>>({})
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
-  const [loading, setLoading] = useState<ReadonlySet<string>>(new Set())
-  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
   const [revealKey, setRevealKey] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -175,6 +132,24 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSo
   const query = useToolTree(sessionId, params)
   const data = query.data
 
+  const selectedConversation = data?.conversations.find((c) => c.selected)?.key ?? null
+  const effective = useMemo(() => (data?.scope === 'session'
+    ? { scope: 'session' as const, conversation: null }
+    : { scope: 'conversation' as const, conversation: selectedConversation }), [data?.scope, selectedConversation])
+
+  const fetchPage = useCallback((parent: string, offset: number) => queryClient.fetchQuery({
+    queryKey: ['session', sessionId, 'tool-tree-children', parent, effective, sort, showSources, offset],
+    queryFn: () => sessionsApi.toolTreeChildren(sessionId, parent, { ...effective, sort, offset, limit: PAGE_SIZE, sources: showSources }),
+    staleTime: 30_000,
+  }), [queryClient, sessionId, effective, sort, showSources])
+
+  const { items, toggle, load, loadMore, reveal } = useLazyTree(data, fetchPage)
+
+  const showMore = useCallback((item: MoreItem) => {
+    if (item.parent === null) setRootLimit((limit) => limit + PAGE_SIZE)
+    else void loadMore(item.parent)
+  }, [loadMore])
+
   // Apply the deep link once its response arrives: seed the loaded levels, expand the path, select and reveal the node.
   useEffect(() => {
     const result = data?.focus
@@ -182,8 +157,7 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSo
     if (result.found) {
       applied.current = true
       retried.current = false
-      setLoaded((previous) => ({ ...previous, ...Object.fromEntries(result.chain.map((page) => [page.parent as string, page])) }))
-      setExpanded((previous) => new Set([...previous, ...result.path.slice(0, -1)]))
+      reveal(result.chain, result.path)
       setRevealKey(result.node)
       update({ node: result.node, block: null, request: null })
     } else if (result.reason === 'outside_scope' && result.scope_hint && !retried.current) {
@@ -197,44 +171,8 @@ function ToolTreeBody({ sessionId, scope, conversation, sort, unusedOnly, showSo
       if ('block' in focus) setMessage(FOCUS_MESSAGES[result.reason] ?? 'That block is not in the tool tree.')
       update({ block: null, request: null, ...('node' in focus ? { node: null } : {}) })
     }
-  }, [data, focus, query.isPlaceholderData, retried, update])
+  }, [data, focus, query.isPlaceholderData, retried, update, reveal])
 
-  const selectedConversation = data?.conversations.find((c) => c.selected)?.key ?? null
-  const effective = useMemo(() => (data?.scope === 'session'
-    ? { scope: 'session' as const, conversation: null }
-    : { scope: 'conversation' as const, conversation: selectedConversation }), [data?.scope, selectedConversation])
-
-  const fetchPage = useCallback((parent: string, offset: number) => queryClient.fetchQuery({
-    queryKey: ['session', sessionId, 'tool-tree-children', parent, effective, sort, showSources, offset],
-    queryFn: () => sessionsApi.toolTreeChildren(sessionId, parent, { ...effective, sort, offset, limit: PAGE_SIZE, sources: showSources }),
-    staleTime: 30_000,
-  }), [queryClient, sessionId, effective, sort, showSources])
-
-  const load = useCallback(async (key: string, offset = 0) => {
-    setLoading((current) => new Set(current).add(key))
-    setFailed((current) => { const next = new Set(current); next.delete(key); return next })
-    try {
-      const page = await fetchPage(key, offset)
-      setLoaded((previous) => ({ ...previous, [key]: offset > 0 && previous[key] ? { ...page, rows: [...previous[key].rows, ...page.rows] } : page }))
-    } catch {
-      setFailed((current) => new Set(current).add(key))
-    } finally {
-      setLoading((current) => { const next = new Set(current); next.delete(key); return next })
-    }
-  }, [fetchPage])
-
-  const toggle = useCallback((key: string) => {
-    const open = expanded.has(key)
-    setExpanded((current) => { const next = new Set(current); if (open) next.delete(key); else next.add(key); return next })
-    if (!open && !loaded[key]) void load(key)
-  }, [expanded, loaded, load])
-
-  const showMore = useCallback((item: MoreItem) => {
-    if (item.parent === null) setRootLimit((limit) => limit + PAGE_SIZE)
-    else void load(item.parent, loaded[item.parent]?.rows.length ?? 0)
-  }, [load, loaded])
-
-  const items = useMemo(() => (data ? flatten(data, loaded, expanded, loading, failed) : []), [data, loaded, expanded, loading, failed])
   const selectedRow = useMemo(() => {
     const found = items.find((item): item is RowItem => item.type === 'row' && item.key === nodeParam)
     return found?.row ?? null
