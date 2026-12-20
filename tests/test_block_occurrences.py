@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session as OrmSession
 
 from contextspy.analysis.block_occurrences import OccurrenceIndex, OccurrenceRow, SAMPLE_LIMIT, ScopeRequest
 from contextspy.db import block_occurrence_service as service
-from contextspy.db import crud
+from contextspy.db import crud, ttl_cache
 from contextspy.db.models import Base, BlockRecord, Request, Session
 
 T0 = datetime(2026, 10, 1, 8, 0, 0)
@@ -311,7 +311,7 @@ def test_membership_expires_after_the_ttl(db, monkeypatch):
     real = crud.get_session_lineage_graph
     monkeypatch.setattr(crud, "get_session_lineage_graph", lambda *a: calls.append(1) or real(*a))
     clock = [1000.0]
-    monkeypatch.setattr(service.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(ttl_cache.time, "monotonic", lambda: clock[0])
     service.get_block_occurrences(db, "a", ids["H-a"], "conversation")
     clock[0] += service.MEMBERSHIP_TTL_SECONDS - 1
     service.get_block_occurrences(db, "a", ids["H-a"], "conversation")
@@ -393,7 +393,7 @@ def test_expansion_endpoint(client):
 def test_a_membership_build_slower_than_the_ttl_is_still_cached(db, monkeypatch):
     ids = _fork(db)
     clock = [1000.0]
-    monkeypatch.setattr(service.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(ttl_cache.time, "monotonic", lambda: clock[0])
     real = crud.get_session_lineage_graph
     calls = []
 

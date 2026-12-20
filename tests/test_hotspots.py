@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session as OrmSession
 from contextspy.analysis.block_hotspots import block_label, count_runs, preview_text, share_pct, unpack_latest
 from contextspy.db import block_occurrence_service as occurrences
 from contextspy.db import hotspots_service as service
+from contextspy.db import ttl_cache
 from contextspy.db.models import Base, BlockContent, BlockRecord, Request, Session
 
 T0 = datetime(2026, 10, 1, 8, 0, 0)
@@ -512,8 +513,8 @@ def test_cache_entry_limit_and_ttl(db, monkeypatch):
     service.get_session_hotspots(db, "s1")
     service.get_session_hotspots(db, "s1")
     assert len(calls) == 1
-    real = service.time.monotonic
-    monkeypatch.setattr(service.time, "monotonic", lambda: real() + service.HOTSPOTS_CACHE_TTL_SECONDS + 1)
+    real = ttl_cache.time.monotonic
+    monkeypatch.setattr(ttl_cache.time, "monotonic", lambda: real() + service.HOTSPOTS_CACHE_TTL_SECONDS + 1)
     service.get_session_hotspots(db, "s1")
     assert len(calls) == 2
 

@@ -17,14 +17,13 @@ so counting both would double count). See plans/archive/hot-spots.md.
 The result of that pass (``_Aggregate``: the resolved scope, the aggregate rows, the totals) does not depend on
 sort, paging or the in-context filter, so it is cached for ``HOTSPOTS_CACHE_TTL_SECONDS`` and invalidated
 immediately when the session's request count changes; sorting, filtering and paging then run in Python on the
-cached rows (``_page``). In-place edits that keep the request count (re-analysis, ``db-upgrade``, archiving,
-lineage changes) can therefore lag by the TTL. See plans/hot-spots-cache.md.
+cached rows (``_page``). In-place edits that keep the request count are invisible to that key: archiving and
+deleting a session invalidate it explicitly (``ttl_cache.invalidate_session_caches``); re-analysis (``db-upgrade``
+runs in its own process) and lineage changes can lag by the TTL. See plans/hot-spots-cache.md.
 """
 from __future__ import annotations
 
 import json
-import time
-from threading import Lock
 from typing import Any, NamedTuple
 
 from sqlalchemy import func, select, text
@@ -36,6 +35,7 @@ from contextspy.analysis.block_hotspots import (
 )
 from contextspy.db.block_occurrence_service import SessionScope, resolve_scope, scope_for_session
 from contextspy.db.models import Request, Session
+from contextspy.db.ttl_cache import TtlCache
 
 GROUPS = ("block", "source", "file")
 SORTS = ("total_tokens", "occurrences", "size")  # "size": the largest single block first (block grouping; else as total_tokens)
@@ -112,7 +112,7 @@ def _in_clause(prefix: str, values: list) -> tuple[str, dict[str, Any]]:
     return ", ".join(names), {f"{prefix}{index}": value for index, value in enumerate(values)}
 
 
-def _describe(db: OrmSession, block_ids: list[int]) -> dict[int, dict]:
+def describe_blocks(db: OrmSession, block_ids: list[int]) -> dict[int, dict]:
     """Descriptive columns (and a content preview when the text is still stored) for specific block rows."""
     if not block_ids:
         return {}
@@ -186,13 +186,11 @@ class _Aggregate(NamedTuple):
     input_totals: dict              # {"session": ..., "conversation": ... | None}
 
 
-_cache: dict[tuple, tuple[float, _Aggregate]] = {}
-_cache_lock = Lock()
+_cache: TtlCache[_Aggregate] = TtlCache(HOTSPOTS_CACHE_TTL_SECONDS, _CACHE_LIMIT)
 
 
 def clear_hotspots_cache() -> None:
-    with _cache_lock:
-        _cache.clear()
+    _cache.clear()
 
 
 def _build_aggregate(
@@ -239,20 +237,11 @@ def _aggregate(
         select(func.count()).select_from(Request).where(Request.session_id == session_id)
     ).scalar() or 0
     key = (db.get_bind(), session_id, request_count, scope, conversation, group, category, block_type, source)
-    with _cache_lock:
-        cached = _cache.get(key)
-        if cached is not None and cached[0] > time.monotonic():
-            return cached[1]
-
+    cached = _cache.get(key)
+    if cached is not None:
+        return cached
     aggregate = _build_aggregate(db, session_id, group, scope, conversation, category, block_type, source)
-    now = time.monotonic()  # after the build: a build slower than the TTL must still be reused
-    with _cache_lock:
-        for old in [k for k in _cache if k[:2] == key[:2] and k != key and k[2] != request_count]:
-            del _cache[old]  # the session has new requests: its other entries are stale
-        _cache.pop(key, None)
-        while len(_cache) >= _CACHE_LIMIT:
-            del _cache[min(_cache, key=lambda k: _cache[k][0])]
-        _cache[key] = (now + HOTSPOTS_CACHE_TTL_SECONDS, aggregate)
+    _cache.put(key, aggregate)
     return aggregate
 
 
@@ -299,7 +288,7 @@ def get_session_hotspots(
         unpack_latest(r["latest_key"])[1] if group != "source" else unpack_latest(r["largest_key"])[1]
         for r in page
     ]
-    described = _describe(db, pointers)
+    described = describe_blocks(db, pointers)
 
     rows: list[dict] = []
     for record, pointer in zip(page, pointers):

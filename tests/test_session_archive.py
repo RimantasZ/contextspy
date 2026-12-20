@@ -507,3 +507,26 @@ def test_cli_session_list_shows_the_status(cli_api):
 
     output = CliRunner().invoke(cli.app, ["session", "list"]).output
     assert "Status" in output and "archived" in output and "active" in output and "ended" in output
+
+
+def test_archive_and_delete_endpoints_invalidate_the_analysis_caches(client):
+    from contextspy.db import hotspots_service, tool_tree_service
+
+    old, other = _session("old"), _session("other")
+    _request("a", old, texts=("alpha",))
+    caches = (hotspots_service._cache, tool_tree_service._cache, block_occurrence_service._cache)
+
+    def seed():
+        for cache in caches:
+            cache.put(("bind", old, 1), "stale")
+            cache.put(("bind", other, 1), "kept")
+
+    seed()
+    assert client.post(f"/api/sessions/{old}/archive").status_code == 200
+    assert all(c.get(("bind", old, 1)) is None and c.get(("bind", other, 1)) == "kept" for c in caches)
+
+    seed()
+    assert client.delete(f"/api/sessions/{old}").status_code == 200
+    assert all(c.get(("bind", old, 1)) is None and c.get(("bind", other, 1)) == "kept" for c in caches)
+    for cache in caches:
+        cache.clear()

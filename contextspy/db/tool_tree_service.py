@@ -7,7 +7,8 @@
 One pass over the tool blocks of the scope (the scope table is the outer loop, the same required query shape as
 ``hotspots_service.py``) fills a TEMP table. Results are linked to their calls at read time by a self-join on
 ``(request_id, tool_call_id)`` (no schema change); the leaf groups are aggregated in SQL and rolled up bottom-up by
-``analysis/tool_tree.py``. The built tree is cached like the Hot spots aggregate; sorting, paging and the focus
+``analysis/tool_tree.py``. The built tree is cached like the Hot spots aggregate (``db/ttl_cache.py``, invalidated when a session is archived or
+deleted); sorting, paging and the focus
 lookup of the deep link run on the cached tree.
 
 Block identity is the content hash; input blocks only (output blocks reappear as input in the next request, so
@@ -15,8 +16,6 @@ counting both would double count). Tokens are visible-block tokens.
 """
 from __future__ import annotations
 
-import time
-from threading import Lock
 from typing import Any, NamedTuple
 
 from sqlalchemy import func, select, text
@@ -28,8 +27,9 @@ from contextspy.analysis.tool_tree import (
     definition_key, invocation_key, result_key, unlinked_result_key,
 )
 from contextspy.db.block_occurrence_service import SessionScope, resolve_scope, scope_for_session
-from contextspy.db.hotspots_service import _describe
+from contextspy.db.hotspots_service import describe_blocks
 from contextspy.db.models import BlockRecord, Request, Session
+from contextspy.db.ttl_cache import TtlCache
 
 SCOPES = ("auto", "conversation", "session")
 DEFAULT_LIMIT = 50
@@ -81,13 +81,11 @@ class _Built(NamedTuple):
     positions: dict[str, int]      # request id -> position in the scope
 
 
-_cache: dict[tuple, tuple[float, _Built]] = {}
-_cache_lock = Lock()
+_cache: TtlCache[_Built] = TtlCache(TOOL_TREE_CACHE_TTL_SECONDS, _CACHE_LIMIT)
 
 
 def clear_tool_tree_cache() -> None:
-    with _cache_lock:
-        _cache.clear()
+    _cache.clear()
 
 
 def _load_scope(db: OrmSession, scope: SessionScope) -> None:
@@ -140,19 +138,11 @@ def _built(db: OrmSession, session_id: str, scope: str, conversation: str | None
         select(func.count()).select_from(Request).where(Request.session_id == session_id)
     ).scalar() or 0
     key = (db.get_bind(), session_id, request_count, scope, conversation, sources)
-    with _cache_lock:
-        cached = _cache.get(key)
-        if cached is not None and cached[0] > time.monotonic():
-            return cached[1]
+    cached = _cache.get(key)
+    if cached is not None:
+        return cached
     built = _build(db, session_id, scope, conversation, sources)
-    now = time.monotonic()  # after the build: a build slower than the TTL must still be reused
-    with _cache_lock:
-        for old in [k for k in _cache if k[:2] == key[:2] and k[2] != request_count]:
-            del _cache[old]  # the session has new requests: its other entries are stale
-        _cache.pop(key, None)
-        while len(_cache) >= _CACHE_LIMIT:
-            del _cache[min(_cache, key=lambda k: _cache[k][0])]
-        _cache[key] = (now + TOOL_TREE_CACHE_TTL_SECONDS, built)
+    _cache.put(key, built)
     return built
 
 
@@ -180,7 +170,7 @@ def _rows(db: OrmSession, built: _Built, nodes: list[Node]) -> list[dict]:
         node.key: unpack_latest(node.latest_key)[1]
         for node in nodes if node.latest_key is not None and node.kind in (KIND_INVOCATION, KIND_RESULT, KIND_DEFINITION)
     }
-    described = _describe(db, list(pointers.values()))
+    described = describe_blocks(db, list(pointers.values()))
     rows = []
     for node in nodes:
         info = described.get(pointers.get(node.key, -1), {})

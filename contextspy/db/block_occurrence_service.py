@@ -11,8 +11,6 @@ so a live session is at most a minute behind on in-place lineage edits and never
 """
 from __future__ import annotations
 
-import time
-from threading import Lock
 from typing import NamedTuple
 
 from sqlalchemy import select
@@ -22,6 +20,7 @@ from contextspy.analysis.activity import activity_for
 from contextspy.analysis.block_occurrences import OccurrenceIndex, OccurrenceRow, ScopeRequest
 from contextspy.db import crud
 from contextspy.db.models import BlockRecord, Request
+from contextspy.db.ttl_cache import TtlCache
 
 MEMBERSHIP_TTL_SECONDS = 60
 _MEMBERSHIP_CACHE_LIMIT = 8
@@ -35,21 +34,18 @@ class _Membership(NamedTuple):
     group_codes: dict[str, str]             # conversation key -> "C<n>" (same numbering as ``codes``)
 
 
-_cache: dict[tuple, tuple[float, _Membership]] = {}
-_cache_lock = Lock()
+_cache: TtlCache[_Membership] = TtlCache(MEMBERSHIP_TTL_SECONDS, _MEMBERSHIP_CACHE_LIMIT)
 
 
 def clear_membership_cache() -> None:
-    with _cache_lock:
-        _cache.clear()
+    _cache.clear()
 
 
 def _membership(db: OrmSession, session_id: str, request_count: int) -> _Membership:
     key = (db.get_bind(), session_id, request_count)
-    with _cache_lock:
-        cached = _cache.get(key)
-        if cached is not None and cached[0] > time.monotonic():
-            return cached[1]
+    cached = _cache.get(key)
+    if cached is not None:
+        return cached
 
     graph = crud.get_session_lineage_graph(db, session_id)
     auxiliary = frozenset((graph.get("auxiliary") or {}).get("request_ids", []))
@@ -65,13 +61,7 @@ def _membership(db: OrmSession, session_id: str, request_count: int) -> _Members
         auxiliary=auxiliary,
         group_codes={group["key"]: f"C{index}" for index, group in enumerate(graph["conversations"], 1)},
     )
-    now = time.monotonic()  # after the build: a build slower than the TTL must still be reused
-    with _cache_lock:
-        for old in [k for k in _cache if k[:2] == key[:2]]:
-            del _cache[old]  # one entry per session
-        while len(_cache) >= _MEMBERSHIP_CACHE_LIMIT:
-            del _cache[min(_cache, key=lambda k: _cache[k][0])]
-        _cache[key] = (now + MEMBERSHIP_TTL_SECONDS, membership)
+    _cache.put(key, membership)
     return membership
 
 

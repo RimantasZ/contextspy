@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from contextspy.api.websocket import ConnectionManager
 from contextspy.db import crud, hotspots_service, session_archive, tool_tree_service
 from contextspy.db.database import get_db
+from contextspy.db.ttl_cache import invalidate_session_caches
 
 router = APIRouter(tags=["sessions"])
 
@@ -335,6 +336,7 @@ def archive_session(session_id: str):
         raise HTTPException(status_code=409, detail="End the session before archiving it")
     except session_archive.ArchiveInProgress:
         raise HTTPException(status_code=409, detail="This session is already being archived")
+    invalidate_session_caches(session_id)  # after the commit: the cached analyses were built from the old blocks
 
     space = session_archive.reclaim_space(get_engine())
     ws = _get_ws()
@@ -358,6 +360,7 @@ def delete_session(session_id: str, delete_requests: bool = False):
             ok = crud.delete_session_with_requests(db, session_id)
         else:
             ok = crud.delete_session(db, session_id)
+    invalidate_session_caches(session_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Session not found")
     return {"deleted": session_id}
