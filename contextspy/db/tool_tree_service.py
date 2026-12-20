@@ -257,7 +257,9 @@ def _focus_path(db: OrmSession, built: _Built, key: str, sort: str, limit: int) 
     chain = []
     for index, parent in enumerate([None] + path[:-1]):
         child = path[index]
-        position = next(i for i, n in enumerate(tree.ordered_children(parent, sort)) if n.key == child)
+        position = next((i for i, n in enumerate(tree.ordered_children(parent, sort)) if n.key == child), None)
+        if position is None:
+            return {"found": False, "reason": "not_in_tree"}  # the path and the child lists disagree: say so, do not 500
         # a prefix long enough to contain the focused child: the branch is never cut off by the page size
         chain.append(_page(db, built, parent, sort, 0, max(limit, position + 1)))
     return {"found": True, "node": key, "path": path, "chain": chain}

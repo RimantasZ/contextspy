@@ -459,6 +459,19 @@ def test_focus_by_node_key_for_a_reload_and_unused_only_filter(db):
     assert only["summary"]["tool_count"] == 3                      # the summary does not depend on the filter
 
 
+def test_focus_degrades_to_not_in_tree_when_a_level_lacks_the_focused_child(db, monkeypatch):
+    ids = _scenario(db)
+    ordered = tt.ToolTree.ordered_children
+    monkeypatch.setattr(
+        tt.ToolTree, "ordered_children",
+        lambda self, key, sort: [n for n in ordered(self, key, sort) if not n.key.startswith("inv:")],
+    )
+    for focus in ({"focus_block": ids["c1r3"]}, {"focus_node": "res:Bash|c1|x1"}):
+        result = service.get_tool_tree(db, "s1", scope="session", **focus)
+        assert result["focus"] == {"found": False, "reason": "not_in_tree"}
+        assert result["rows"]                                   # the first level is still returned
+
+
 def test_focus_rejects_non_tool_blocks_and_unknown_blocks(db):
     ids = _scenario(db)
     message = db.query(BlockRecord).filter_by(block_type="user_message").one().id
