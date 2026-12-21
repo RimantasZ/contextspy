@@ -50,10 +50,11 @@ def test_metric_registry_is_described_in_response(db):
     metrics = {m["id"]: m for m in out["metrics"]}
     assert list(metrics) == [
         "context_estimated", "context_composition", "cache_hit_pct", "output_estimated",
-        "output_composition", "block_count", "ttft_ms", "duration_ms",
+        "output_composition", "block_count", "ttft_ms", "duration_ms", "decode_tps", "prefill_tps",
     ]
     assert [m["kind"] for m in metrics.values()] == [
         "scalar", "composition", "scalar", "scalar", "composition", "scalar", "scalar", "scalar",
+        "scalar", "scalar",
     ]
     assert [p["id"] for p in metrics["context_composition"]["parts"]] == [
         "system_prompt", "tool_definitions", "tool_results", "file_contents",
@@ -76,6 +77,7 @@ def test_values_per_request(db):
     assert point["values"] == {
         "context_estimated": 1234, "context_composition": 0, "cache_hit_pct": 25.0, "output_estimated": 5,
         "output_composition": 0, "block_count": None, "ttft_ms": 640, "duration_ms": 5100,
+        "decode_tps": None, "prefill_tps": None,
     }
     assert point["purpose"] == "main" and point["session_seq"] == 1
 

@@ -17,6 +17,14 @@ export function formatRequestDuration(milliseconds: number | null): string {
   return milliseconds < 1000 ? `${milliseconds}ms` : `${(milliseconds / 1000).toFixed(1)}s`
 }
 
+/** Token rate, e.g. `7.5 tok/s`, `134 tok/s`, `12.3k tok/s`. */
+export function formatTokensPerSecond(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  if (value >= 10000) return `${(value / 1000).toFixed(0)}k tok/s`
+  if (value >= 1000) return `${(value / 1000).toFixed(1)}k tok/s`
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} tok/s`
+}
+
 export function formatDurationSeconds(milliseconds: number | null): string {
   return milliseconds == null || milliseconds < 0 ? '—' : `${(milliseconds / 1000).toFixed(1)}s`
 }
@@ -82,4 +90,13 @@ export function apiErrorDetail(error: unknown): string {
 /** A count with the locale's digit grouping (tokens, occurrences, requests). */
 export function formatCount(value: number): string {
   return value.toLocaleString()
+}
+
+/** One request's speed for the metadata table: the rate and its source, or the reason there is none. */
+export function speedLabel(
+  value: { tps: number | null; reason: string | null },
+  source: 'reported' | 'inferred' | 'unknown',
+): string {
+  if (value.tps == null) return value.reason ? `— (${value.reason})` : '—'
+  return `${formatTokensPerSecond(value.tps)} (${source === 'reported' ? 'reported by server' : 'estimated'})`
 }

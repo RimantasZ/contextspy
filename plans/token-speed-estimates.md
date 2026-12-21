@@ -1,6 +1,6 @@
 # Prefill and generation speed estimates (issue #79)
 
-Status: **plan, nothing implemented**. Written 2026-12-20. Review it before building.
+Status: **implemented 2026-12-21, uncommitted, not released**. See *Implementation status* at the end.
 
 ## Goal
 
@@ -78,7 +78,8 @@ Where the server reports timings, use them.
 
 ### 1. Columns on `requests` (one schema for every provider)
 
-All nullable, additive.
+Additive. The four token/ms columns are nullable; `timing_source` is `TEXT NOT NULL DEFAULT 'unknown'`
+(values `reported`, `inferred`, `unknown`), so existing rows read as `unknown` until the backfill runs.
 
 | Column | Reported | Inferred |
 |---|---|---|
@@ -86,7 +87,7 @@ All nullable, additive.
 | `prefill_ms` | `prompt_ms` | `ttft_ms` |
 | `decode_tokens` | `predicted_n` | `provider_output_tokens` |
 | `decode_ms` | `predicted_ms` | `duration_ms - ttft_ms` |
-| `timing_source` | `reported` | `inferred` (NULL when no input is available) |
+| `timing_source` | `reported` | `inferred`; `unknown` when nothing is usable (no TTFT, no duration or no token counts) |
 
 The columns hold the measured ingredients, not rates. Rates and session aggregates are derived
 (`SUM(tokens) / SUM(ms)`), which gives the token-weighted session average and needs no rewrite when a
@@ -159,4 +160,43 @@ status.
 
 ## Implementation status
 
-Not started.
+Written 2026-12-21, not committed, not released, not checked in a browser.
+
+Done:
+- `analysis/timing.py`: formulas, reported-timing parsers (llama.cpp `timings`, Ollama durations), the read-time
+  rules as constants, per-request `request_speeds` and session `summarize` (token-weighted average, median, counts).
+- `requests` columns `prefill_tokens`, `prefill_ms` (REAL), `decode_tokens`, `decode_ms` (REAL), `timing_source`
+  (`NOT NULL DEFAULT 'unknown'`) in `db/models.py` and the additive list in `db/database.py`; capture fills them in
+  `_save_request` for every path (HTTP, SSE, NDJSON, WebSocket).
+- Schema v13: `_migrate_to_v13` backfills in batches of 500 (reported from the stored body where it still has
+  `timings` / `eval_duration`, otherwise inferred); idempotent (only touches rows still `unknown`).
+- API: `speed` on the request detail; `decode_tps` and `prefill_tps` trend metrics (unit `tps`); `speed` session
+  summary in the trend response.
+- UI: `SpeedSummary` cards on the session Summary, the two trend metrics, two rows in the request details table
+  with the source or the reason a value is missing.
+- Docs: `docs/speed-estimates.md`, FAQ entry, changelog (0.7.2), `SPEC.md`.
+- Tests: `tests/test_timing.py` (formulas, every rule boundary, parsers, backfill, batches, idempotence, summary
+  weighting, trend and request payloads); v12 migration tests updated for v13; vitest for formatting, the summary
+  component and a `tps` metric.
+
+Differences from the plan:
+- The rules also apply to `reported` rows where it makes sense: reported decode needs only 50 tokens (no window or
+  burst rule, the server measured it); reported prefill needs 500 tokens and ignores transport.
+- The trend response `speed` summary covers every request of the session, not only the plotted series.
+- Open question 1 (TTFT at the first content delta) was **not** done: `ttft_ms` still means the first chunk. Open
+  questions 2 and 3 were taken as recommended (values that fail a rule are hidden with a reason and an "n of m"
+  count; thresholds are constants).
+
+Checked on a scratch copy of the author's DB (backup API, 6.6 GB, 9,504 requests): the v13 migration ran in 39 s
+and produced 71 reported, 7,634 inferred and 1,799 unknown rows. The 71 reported rows are all of the llama.cpp
+requests that carry `timings`. With the rules applied, estimated decode stays between 6 and 379 tok/s for Anthropic and
+0 to 378 for Codex (no values above the 400 limit), reported local decode 2-64 tok/s. Estimated prefill remains
+implausible for part of Anthropic's large cache *writes* (13 of 355 qualifying rows above 100k tok/s, max 227k):
+a server-side cache the provider bills as a write. No cap was added (a limit tuned on one DB would be a guess); the
+docs name this limit.
+
+Not done or not verified:
+- No browser check of the new cards, chart metrics or request rows.
+- Anthropic `message_start` timing relative to prefill is still unverified.
+- The migration reads every stored response body, so it is slow on a big database (39 s here); not optimised.
+- Ollama parsing is covered by a synthetic fixture only; no real Ollama capture was available.

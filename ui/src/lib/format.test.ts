@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes, formatElapsedDuration, formatPercent, formatRequestDuration } from './format'
+import { formatBytes, formatElapsedDuration, formatPercent, formatRequestDuration, formatTokensPerSecond, speedLabel } from './format'
 
 describe('formatBytes', () => {
   it('uses binary units with one decimal', () => {
@@ -24,5 +24,22 @@ describe('shared value formatting', () => {
     expect(formatPercent(25, 200)).toBe('12.5%')
     expect(formatPercent(25, 0)).toBeNull()
     expect(formatPercent(25)).toBeNull()
+  })
+})
+
+describe('speed formatting', () => {
+  it('formats token rates with a sensible precision', () => {
+    expect(formatTokensPerSecond(7.46)).toBe('7.5 tok/s')
+    expect(formatTokensPerSecond(134.4)).toBe('134 tok/s')
+    expect(formatTokensPerSecond(12_345)).toBe('12k tok/s')
+    expect(formatTokensPerSecond(1_250)).toBe('1.3k tok/s')
+    expect(formatTokensPerSecond(null)).toBe('—')
+  })
+
+  it('labels a value with its source, or gives the reason there is none', () => {
+    expect(speedLabel({ tps: 50, reason: null }, 'reported')).toBe('50 tok/s (reported by server)')
+    expect(speedLabel({ tps: 50, reason: null }, 'inferred')).toBe('50 tok/s (estimated)')
+    expect(speedLabel({ tps: null, reason: 'No timing data' }, 'unknown')).toBe('— (No timing data)')
+    expect(speedLabel({ tps: null, reason: null }, 'unknown')).toBe('—')
   })
 })

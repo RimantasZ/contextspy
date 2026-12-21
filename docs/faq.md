@@ -156,6 +156,12 @@ including how this compounds for derived thinking counts.
 When the provider reports exact token counts in the API response (e.g. Anthropic's `usage` field), those are stored alongside the estimate and shown on the request detail page.
 
 
+### How are generation and prompt processing speed worked out?
+
+Mostly estimated from the time to first token, the response time and the token counts, and taken from the server's own
+timings when it reports them (llama.cpp, Ollama). Short outputs, bursts and small prompts are left out because they
+give noise. See [Generation and prompt processing speed](speed-estimates.md).
+
 ### Why does the same request show different token counts between runs?
 
 The estimate is deterministic for a given input, so if counts differ, the request content changed — for example, the agent added a new tool result or the conversation history grew. Token counts grow with each turn as history accumulates.

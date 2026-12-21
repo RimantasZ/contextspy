@@ -73,6 +73,7 @@ export interface Request {
   endpoint: string
   duration_ms: number | null
   ttft_ms: number | null
+  speed: RequestSpeed
   status_code: number | null
   transport: string
   response_transport: string
@@ -207,7 +208,7 @@ export interface TimelineBucket {
 export interface TrendMetric {
   id: string
   label: string
-  unit: 'tokens' | 'percent' | 'ms' | 'count'
+  unit: 'tokens' | 'percent' | 'ms' | 'count' | 'tps'
   /** 'composition' metrics are a stacked breakdown into `parts` instead of a single number. */
   kind: 'scalar' | 'composition'
   parts: Array<{ id: string; label: string }>
@@ -238,8 +239,34 @@ export interface TrendSeries {
   points: TrendPoint[]
 }
 
+/** Session aggregate of one speed kind over the requests that met the quality rules. */
+export interface SpeedSummary {
+  qualified: number
+  total: number
+  /** sum(tokens) / sum(time), not the mean of per-request rates */
+  weighted_tps: number | null
+  median_tps: number | null
+  /** qualified requests whose timing was reported by the server rather than inferred */
+  reported: number
+}
+
+/** One request's speed estimate; `reason` says why `tps` is null. */
+export interface RequestSpeedValue {
+  tps: number | null
+  tokens: number | null
+  ms: number | null
+  reason: string | null
+}
+
+export interface RequestSpeed {
+  source: 'reported' | 'inferred' | 'unknown'
+  prefill: RequestSpeedValue
+  decode: RequestSpeedValue
+}
+
 export interface SessionTrend {
   session_id: string
+  speed: { prefill: SpeedSummary; decode: SpeedSummary }
   metrics: TrendMetric[]
   series: TrendSeries[]
 }

@@ -11,7 +11,7 @@ import { RequestSummaryHeader } from '../components/request/RequestSummaryHeader
 import { RequestWorkbench } from '../components/request/RequestWorkbench'
 import type { ShowMode, WorkbenchDirection } from '../components/request/RequestWorkbench'
 import { conversationRequestLabel } from '../components/dashboard/dashboardFormat'
-import { formatDateTime, normalizeServerTimestamp } from '../lib/format'
+import { formatDateTime, normalizeServerTimestamp, speedLabel } from '../lib/format'
 
 function categoryData(request: {
   tokens_system_prompt: number; tokens_tool_definitions: number; tokens_tool_results: number
@@ -125,6 +125,8 @@ export default function RequestDetail() {
     ['Status', request.status_code ?? request.invocation_outcome],
     ['Transport', `${request.transport} / ${request.response_transport}`],
     ['Time to first token', request.ttft_ms != null ? `${request.ttft_ms}ms` : '—'],
+    ['Generation speed', speedLabel(request.speed.decode, request.speed.source)],
+    ['Prompt processing speed', speedLabel(request.speed.prefill, request.speed.source)],
     ['Tokenizer', request.tokenizer],
     ['Session request #', request.session_seq ?? '—'],
     ['Provider request ID', request.provider_response_id ?? '—'],
