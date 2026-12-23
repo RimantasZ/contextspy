@@ -14,6 +14,11 @@
 // API base URL — works both in dev (proxied by Vite) and prod (same origin)
 const BASE = '/api'
 
+/** Encode a value used as a URL path segment so route params cannot alter the API path (e.g. `../`). */
+function seg(value: string | number): string {
+  return encodeURIComponent(String(value))
+}
+
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     headers: { 'Content-Type': 'application/json', ...options?.headers },
@@ -741,67 +746,67 @@ function queryString(params: object): string {
 }
 
 export const sessionsApi = {
-  trend: (id: string) => apiFetch<SessionTrend>(`/sessions/${id}/trend`),
+  trend: (id: string) => apiFetch<SessionTrend>(`/sessions/${seg(id)}/trend`),
   list: () => apiFetch<{ sessions: Session[] }>('/sessions'),
-  get: (id: string) => apiFetch<{ session: Session; stats: Stats }>(`/sessions/${id}`),
+  get: (id: string) => apiFetch<{ session: Session; stats: Stats }>(`/sessions/${seg(id)}`),
   create: (name: string) =>
     apiFetch<{ session: Session; warning: string | null }>('/sessions', {
       method: 'POST',
       body: JSON.stringify({ name }),
     }),
   end: (id: string) =>
-    apiFetch<{ session: Session }>(`/sessions/${id}/end`, { method: 'POST' }),
+    apiFetch<{ session: Session }>(`/sessions/${seg(id)}/end`, { method: 'POST' }),
   reopen: (id: string) =>
-    apiFetch<{ session: Session; warning: string | null }>(`/sessions/${id}/reopen`, { method: 'POST' }),
+    apiFetch<{ session: Session; warning: string | null }>(`/sessions/${seg(id)}/reopen`, { method: 'POST' }),
   switch: (id: string, fromSessionId: string) =>
-    apiFetch<{ session: Session; warning: string | null }>(`/sessions/${id}/switch`, {
+    apiFetch<{ session: Session; warning: string | null }>(`/sessions/${seg(id)}/switch`, {
       method: 'POST',
       body: JSON.stringify({ from_session_id: fromSessionId }),
     }),
   archive: (id: string) =>
-    apiFetch<ArchiveResult>(`/sessions/${id}/archive`, { method: 'POST' }),
+    apiFetch<ArchiveResult>(`/sessions/${seg(id)}/archive`, { method: 'POST' }),
   hotspots: (id: string, params: HotspotParams) => {
     const qs = new URLSearchParams()
     for (const [name, value] of Object.entries(params)) {
       if (value !== undefined && value !== null && value !== '') qs.set(name, String(value))
     }
-    return apiFetch<SessionHotspots>(`/sessions/${id}/hotspots?${qs}`)
+    return apiFetch<SessionHotspots>(`/sessions/${seg(id)}/hotspots?${qs}`)
   },
   toolTree: (id: string, params: ToolTreeParams) =>
-    apiFetch<ToolTreeResponse>(`/sessions/${id}/tool-tree?${queryString(params)}`),
+    apiFetch<ToolTreeResponse>(`/sessions/${seg(id)}/tool-tree?${queryString(params)}`),
   toolTreeChildren: (id: string, node: string, params: Omit<ToolTreeParams, 'focus_block' | 'focus_node' | 'unused_only'> & { offset?: number }) =>
-    apiFetch<ToolTreePage>(`/sessions/${id}/tool-tree/children?${queryString({ ...params, node })}`),
+    apiFetch<ToolTreePage>(`/sessions/${seg(id)}/tool-tree/children?${queryString({ ...params, node })}`),
   rename: (id: string, name: string) =>
-    apiFetch<{ session: Session }>(`/sessions/${id}`, {
+    apiFetch<{ session: Session }>(`/sessions/${seg(id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ name }),
     }),
   delete: (id: string, deleteRequests = false) =>
-    apiFetch<{ deleted: string }>(`/sessions/${id}?delete_requests=${deleteRequests}`, { method: 'DELETE' }),
-  lineage: (id: string) => apiFetch<LineageGraph>(`/sessions/${id}/lineage`),
-  lineageRevision: (id: string) => apiFetch<{ revision: string }>(`/sessions/${id}/lineage/revision`),
+    apiFetch<{ deleted: string }>(`/sessions/${seg(id)}?delete_requests=${deleteRequests}`, { method: 'DELETE' }),
+  lineage: (id: string) => apiFetch<LineageGraph>(`/sessions/${seg(id)}/lineage`),
+  lineageRevision: (id: string) => apiFetch<{ revision: string }>(`/sessions/${seg(id)}/lineage/revision`),
   conversations: (id: string, groupOffset = 0, revision?: string, groupKey?: string) => {
     const q = new URLSearchParams({ group_offset: String(groupOffset) })
     if (revision) q.set('revision', revision)
     if (groupKey) q.set('group_key', groupKey)
-    return apiFetch<SessionConversationsData>(`/sessions/${id}/conversations?${q}`)
+    return apiFetch<SessionConversationsData>(`/sessions/${seg(id)}/conversations?${q}`)
   },
   conversationRequests: (id: string, groupKey: string, revision: string, cursor?: string | null) => {
     const q = new URLSearchParams({ group_key: groupKey, revision, limit: '15' })
     if (cursor) q.set('cursor', cursor)
-    return apiFetch<SessionConversationPage>(`/sessions/${id}/conversations/requests?${q}`)
+    return apiFetch<SessionConversationPage>(`/sessions/${seg(id)}/conversations/requests?${q}`)
   },
   sequence: (id: string, revision?: string, cursor?: string | null) => {
     const q = new URLSearchParams({ limit: '15' })
     if (revision) q.set('revision', revision)
     if (cursor) q.set('cursor', cursor)
-    return apiFetch<SessionSequencePage>(`/sessions/${id}/sequence?${q}`)
+    return apiFetch<SessionSequencePage>(`/sessions/${seg(id)}/sequence?${q}`)
   },
   requestContext: (id: string, requestId: string, revision?: string) => {
     const q = new URLSearchParams()
     if (revision) q.set('revision', revision)
     return apiFetch<{ session_id: string; revision: string; context_change: DashboardContextChange }>(
-      `/sessions/${id}/sequence/${requestId}/context?${q}`,
+      `/sessions/${seg(id)}/sequence/${seg(requestId)}/context?${q}`,
     )
   },
 }
@@ -823,21 +828,21 @@ export const requestsApi = {
     if (params.sort_dir != null) qs.set('sort_dir', params.sort_dir)
     return apiFetch<{ requests: Request[] }>(`/requests?${qs}`)
   },
-  get: (id: string) => apiFetch<{ request: Request }>(`/requests/${id}`),
+  get: (id: string) => apiFetch<{ request: Request }>(`/requests/${seg(id)}`),
   blocks: (id: string) =>
     apiFetch<{
       session_seq: number | null
       blocks: RequestBlock[]
       token_totals?: Record<'input' | 'output', Record<string, number>>
-    }>(`/requests/${id}/blocks`),
+    }>(`/requests/${seg(id)}/blocks`),
   blockOccurrences: (id: string, blockId: number, scope: OccurrenceScope) =>
-    apiFetch<BlockOccurrences>(`/requests/${id}/blocks/${blockId}/occurrences?scope=${scope}`),
+    apiFetch<BlockOccurrences>(`/requests/${seg(id)}/blocks/${seg(blockId)}/occurrences?scope=${seg(scope)}`),
   occurrenceRequests: (id: string, blockId: number, scope: OccurrenceScope, fromPosition: number, toPosition: number, limit = 100) =>
     apiFetch<OccurrenceRequests>(
-      `/requests/${id}/blocks/${blockId}/occurrences/requests?scope=${scope}&from_position=${fromPosition}&to_position=${toPosition}&limit=${limit}`,
+      `/requests/${seg(id)}/blocks/${seg(blockId)}/occurrences/requests?scope=${seg(scope)}&from_position=${fromPosition}&to_position=${toPosition}&limit=${limit}`,
     ),
   contextDiff: (id: string, parentId: string) =>
-    apiFetch<ContextDiffResponse>(`/requests/${id}/context-diff?parent_id=${encodeURIComponent(parentId)}`),
+    apiFetch<ContextDiffResponse>(`/requests/${seg(id)}/context-diff?parent_id=${encodeURIComponent(parentId)}`),
 }
 
 // ---- Stats API ------------------------------------------------------------
@@ -1005,7 +1010,7 @@ export interface DashboardLiveData {
 export const statsApi = {
   overview: () => apiFetch<Stats>('/stats/overview'),
   dashboardLive: () => apiFetch<DashboardLiveData>('/stats/dashboard-live'),
-  session: (id: string) => apiFetch<Stats>(`/stats/session/${id}`),
+  session: (id: string) => apiFetch<Stats>(`/stats/session/${seg(id)}`),
   timeline: (params: { session_id?: string; bucket?: string }) => {
     const q = new URLSearchParams()
     if (params.session_id) q.set('session_id', params.session_id)
