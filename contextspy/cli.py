@@ -20,6 +20,7 @@ import os
 import pathlib
 import sqlite3
 import subprocess
+import sys
 import webbrowser
 from typing import Callable, Optional
 
@@ -541,11 +542,40 @@ def run_cmd(
     cert = _cert_path()
 
     try:
-        httpx.get(f"http://127.0.0.1:{settings.web.port}/api/stats", timeout=1.0)
-    except Exception:
+        resp = httpx.get(
+            f"http://127.0.0.1:{settings.web.port}/api/proxy/status",
+            timeout=1.0,
+        )
+    except httpx.RequestError:
         console.print(
             "[red]Error:[/red] ContextSpy is not running. "
             "Start it first with [bold]contextspy start[/bold]."
+        )
+        raise typer.Exit(1)
+
+    if resp.status_code != 200:
+        console.print(
+            f"[red]Error:[/red] ContextSpy status check (/api/proxy/status) "
+            f"returned HTTP {resp.status_code}."
+        )
+        raise typer.Exit(1)
+
+    try:
+        payload = resp.json()
+    except ValueError:
+        payload = None
+
+    if not isinstance(payload, dict):
+        console.print(
+            "[red]Error:[/red] ContextSpy status check (/api/proxy/status) "
+            "returned an invalid response."
+        )
+        raise typer.Exit(1)
+
+    if payload.get("running") is not True:
+        console.print(
+            "[red]Error:[/red] ContextSpy web server responded, but the proxy is not running "
+            "(it may be stopped, still starting, or have failed to bind to its port)."
         )
         raise typer.Exit(1)
 
@@ -585,8 +615,22 @@ def run_cmd(
     console.print(
         f"[dim]contextspy run: {' '.join(cmd)}  HTTPS_PROXY={env['HTTPS_PROXY']}[/dim]"
     )
-    result = subprocess.run(cmd, env=env, shell=(os.name == "nt"))
-    raise typer.Exit(result.returncode)
+    if os.name == "nt":
+        result = subprocess.run(cmd, env=env, shell=True)
+        raise typer.Exit(result.returncode)
+
+    sys.stdout.flush()
+    sys.stderr.flush()
+    try:
+        os.execvpe(cmd[0], cmd, env)
+    except FileNotFoundError:
+        console.print(f"[red]Error:[/red] Command not found: {escape(cmd[0])}")
+        raise typer.Exit(127)
+    except OSError as exc:
+        console.print(
+            f"[red]Error:[/red] Failed to launch {escape(cmd[0])}: {escape(str(exc))}"
+        )
+        raise typer.Exit(1)
 
 
 # ---------------------------------------------------------------------------
