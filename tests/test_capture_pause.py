@@ -37,7 +37,7 @@ def test_pause_endpoints():
     from fastapi.testclient import TestClient
     from contextspy.api.main import create_app
 
-    client = TestClient(create_app())
+    client = TestClient(create_app(), base_url="http://localhost")
     assert client.post("/api/proxy/pause").json() == {"paused": True}
     assert client.get("/api/proxy/status").json()["paused"] is True
     assert client.post("/api/proxy/resume").json() == {"paused": False}
