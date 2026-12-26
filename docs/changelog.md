@@ -1,5 +1,11 @@
 # What's New
 
+## 0.7.3
+
+- **Security:** the local API and live updates now reject requests whose `Host` is not local or whose `Origin` is a
+  different site, so a web page you visit can no longer read captured data or change settings (DNS rebinding and
+  cross-site requests). The UI also encodes IDs in API paths and updates dev dependencies to fix audit findings.
+
 ## 0.7.2
 
 - **Run `contextspy db-upgrade` once before starting** (schema v11 to v12). It backs the database up first. It repairs
