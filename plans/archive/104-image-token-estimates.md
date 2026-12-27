@@ -1,6 +1,6 @@
 # Image token estimates (issue #104)
 
-Status: **implemented 2026-11-25, uncommitted, not released**. See *Implementation status* at the end.
+Status: **implemented 2026-11-25, committed in 21f9588**. Archived as is. See *Implementation status* at the end.
 
 ## Problem
 
