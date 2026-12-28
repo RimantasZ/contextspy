@@ -163,12 +163,12 @@ and analysis:
 
 ```
 class ContextSpyAddon:
-    def __init__(self, provider_override=None):
+    def __init__(self, provider_override=None, extra_host_providers=None):
         ...
     def _get_provider(self, host, port):
         if self._provider_override:
             return self._provider_override
-        return _detect_provider(host, port)
+        return _detect_provider(host, port, self._extra_host_providers)
 
     def request(self, flow):
         flow.metadata["ts_start"] = time.monotonic()
@@ -1374,9 +1374,11 @@ raw_body_days = 0
 block_content_days = 0
 
 [intercepted_hosts]
-# Hosts to decrypt in addition to the built-in list (host names only: an entry with
-# a port or URL never matches). They are not yet recorded: provider detection and
-# PAC generation do not consult this setting (#94).
+# LLM API hosts to record in addition to the built-in list (host names only: an entry
+# with a port or URL never matches). `provider` is the stored label and defaults to
+# "openai"; the request path still selects the adapter. A plain string is decrypted
+# but not recorded.
+# extra_hosts = [{ host = "llm.internal", provider = "openai" }]
 extra_hosts = []
 
 # Each [[reverse_targets]] block defines one local LLM server to intercept
@@ -1392,7 +1394,8 @@ The `config.py` module loads this file and exposes a `Settings` object. `context
 its `--proxy-port` and `--web-port` values after loading the file (their defaults are `8888` and
 `5173`); `start-local` applies `--web-port` and reads listener/upstream ports from
 `[[reverse_targets]]`. Bind addresses, storage, retention, and reverse-target definitions remain
-configuration-file values. `extra_hosts` extends interception but not capture.
+configuration-file values. `extra_hosts` extends interception and the PAC file; its entries with a `provider` table are also
+recorded.
 
 > **Windows note:** When writing the config file, `db_path` backslashes are converted to forward slashes before serialisation. Raw Windows paths (e.g. `C:\Users\...`) would cause `TOMLDecodeError` because TOML interprets `\U` and `\u` as Unicode escapes in double-quoted strings.
 

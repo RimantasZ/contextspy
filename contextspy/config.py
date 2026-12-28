@@ -66,7 +66,8 @@ class Settings:
     web: WebSettings = field(default_factory=WebSettings)
     storage: StorageSettings = field(default_factory=StorageSettings)
     retention: RetentionSettings = field(default_factory=RetentionSettings)
-    extra_hosts: list[str] = field(default_factory=list)
+    extra_hosts: list[str] = field(default_factory=list)         # decrypted besides the built-in list
+    extra_host_providers: dict[str, str] = field(default_factory=dict)  # the ones to record, with their label
     reverse_targets: list[ReverseTarget] = field(default_factory=list)
     config_dir: Path = field(default_factory=lambda: _DEFAULT_DIR)
 
@@ -96,7 +97,13 @@ class Settings:
                     "block_content_days", settings.retention.block_content_days
                 )
             if "intercepted_hosts" in data:
-                settings.extra_hosts = data["intercepted_hosts"].get("extra_hosts", [])
+                for entry in data["intercepted_hosts"].get("extra_hosts", []):
+                    if isinstance(entry, str):
+                        settings.extra_hosts.append(entry)
+                        continue
+                    host = entry["host"].lower()
+                    settings.extra_hosts.append(host)
+                    settings.extra_host_providers[host] = entry.get("provider", "openai")
             if "reverse_targets" in data:
                 for rt in data["reverse_targets"]:
                     settings.reverse_targets.append(
@@ -140,8 +147,9 @@ raw_body_days = {self.retention.raw_body_days}
 block_content_days = {self.retention.block_content_days}
 
 [intercepted_hosts]
-# Host names to decrypt besides the built-in list. They are not recorded yet, so
-# there is normally no reason to add any.
+# LLM API hosts to record besides the built-in list. The provider is the label stored
+# with each request; the request path selects the parser. Host names only, no port or URL.
+# extra_hosts = [{{ host = "llm.internal", provider = "openai" }}]
 extra_hosts = []
 
 # Uncomment and edit to enable local reverse-proxy mode.

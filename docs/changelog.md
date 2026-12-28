@@ -5,6 +5,9 @@
 - **Security:** the local API and live updates now reject requests whose `Host` is not local or whose `Origin` is a
   different site, so a web page you visit can no longer read captured data or change settings (DNS rebinding and
   cross-site requests). The UI also encodes IDs in API paths and updates dev dependencies to fix audit findings.
+- **Record extra LLM hosts** ([#94](https://github.com/RimantasZ/contextspy/issues/94)): `extra_hosts` in `config.toml` now takes
+  `{ host = "llm.internal", provider = "openai" }`, and requests to that host and its subdomains are captured. A plain host
+  name is still decrypted only.
 
 ## 0.7.2
 
