@@ -22,6 +22,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from contextspy.api.security import LocalOnlyMiddleware
 from contextspy.api.websocket import ConnectionManager
 from contextspy.db.database import dispose_engine, init_db, startup_vacuum
 
@@ -57,6 +58,7 @@ def create_app(settings=None) -> FastAPI:
         dispose_engine()
 
     app = FastAPI(title="ContextSpy", lifespan=lifespan)
+    app.add_middleware(LocalOnlyMiddleware, bind_addr=settings.web.bind_addr)
     app.state.settings = settings
     app.state.ws_manager = _ws_manager
 
@@ -124,6 +126,7 @@ def create_app_local(settings=None) -> FastAPI:
         dispose_engine()
 
     app = FastAPI(title="ContextSpy (local)", lifespan=lifespan)
+    app.add_middleware(LocalOnlyMiddleware, bind_addr=settings.web.bind_addr)
     app.state.settings = settings
     app.state.ws_manager = _ws_manager
 
