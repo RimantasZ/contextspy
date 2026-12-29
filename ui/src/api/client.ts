@@ -256,14 +256,14 @@ export interface SpeedSummary {
 }
 
 /** One request's speed estimate; `reason` says why `tps` is null. */
-export interface RequestSpeedValue {
+interface RequestSpeedValue {
   tps: number | null
   tokens: number | null
   ms: number | null
   reason: string | null
 }
 
-export interface RequestSpeed {
+interface RequestSpeed {
   source: 'reported' | 'inferred' | 'unknown'
   prefill: RequestSpeedValue
   decode: RequestSpeedValue
