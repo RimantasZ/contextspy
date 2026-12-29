@@ -29,6 +29,7 @@ from mitmproxy import http
 from contextspy.analysis.adapters import get_adapter
 from contextspy.analysis.blocks import AnalyzedRequest
 from contextspy.analysis.capture import decode_ndjson, decode_sse
+from contextspy.analysis.timing import compute_timing, reported_timing_from_text
 from contextspy.analysis.classifier import CategoryBreakdown, classify, per_tool_tokens
 from contextspy.analysis.purpose import classify_request
 from contextspy.analysis.invocations import (
@@ -773,6 +774,11 @@ class ContextSpyAddon:
         data["stream_hint_source"] = hint_source
         data["stream_hint_digest"] = hint_digest
         data.update(breakdown.to_db_fields())
+        data.update(compute_timing(
+            reported_timing_from_text(raw_resp_text),
+            input_tokens=provider_input, cache_read_tokens=cache_read,
+            output_tokens=provider_output, ttft_ms=ttft_ms, duration_ms=duration_ms,
+        ).to_db_fields())
         if classification is not None:
             data.update(classification.to_db_fields())
         envelope = CaptureEnvelope(

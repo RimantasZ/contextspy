@@ -59,7 +59,9 @@ export function makeOccurrences(overrides: Partial<BlockOccurrences> = {}): Bloc
 export function makeRequest(overrides: Partial<Request> = {}): Request {
   return {
     id: 'request-1', session_id: null, timestamp: '2026-09-09T10:00:00', started_at: null, completed_at: '2026-09-09T10:00:00', started_at_source: 'estimated', provider: 'openai', model: 'gpt-test', agent: 'codex', endpoint: '/v1/responses',
-    duration_ms: 250, ttft_ms: 80, status_code: 200, transport: 'https', response_transport: 'sse', response_reconstructed: false,
+    duration_ms: 250, ttft_ms: 80,
+    speed: { source: 'unknown', prefill: { tps: null, tokens: null, ms: null, reason: 'No timing data' }, decode: { tps: null, tokens: null, ms: null, reason: 'No timing data' } },
+    status_code: 200, transport: 'https', response_transport: 'sse', response_reconstructed: false,
     response_complete: true, capture_error: null, provider_response_id: null, predecessor_response_id: null, invocation_outcome: 'completed',
     context_fidelity: 'complete', context_notes: [], tokens_system_prompt: 20, tokens_tool_definitions: 0, tokens_tool_results: 0,
     tokens_file_contents: 0, tokens_conversation_history: 0, tokens_current_user_message: 10, tokens_assistant_prefill: 0, tokens_uncategorized: 0,

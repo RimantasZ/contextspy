@@ -23,7 +23,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import type { SessionTrend, TrendMetric, TrendPoint, TrendSeries } from '../api/client';
-import { formatDateTimeCompact, formatRequestDuration } from '../lib/format';
+import { formatDateTimeCompact, formatRequestDuration, formatTokensPerSecond } from '../lib/format';
 import { TrendCompositionChart, partColor } from './SessionTrendComposition';
 import type { CompositionRow } from './SessionTrendComposition';
 
@@ -58,6 +58,7 @@ function formatTrendValue(unit: TrendMetric['unit'], value: number): string {
   if (unit === 'percent') return `${value.toFixed(1)}%`;
   if (unit === 'ms') return formatRequestDuration(Math.round(value));
   if (unit === 'count') return `${Math.round(value).toLocaleString()} blocks`;
+  if (unit === 'tps') return formatTokensPerSecond(value);
   return `${Math.round(value).toLocaleString()} tokens`;
 }
 

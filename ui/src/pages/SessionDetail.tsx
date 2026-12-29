@@ -18,6 +18,7 @@ import { useSession, useSessionLineage, useSessionConversations, useStatsSession
 import { TokenDonut } from '../components/TokenDonut';
 import { TimeSeriesChart } from '../components/TimeSeriesChart';
 import { SessionTrendChart } from '../components/SessionTrendChart';
+import { SpeedSummary } from '../components/SpeedSummary';
 import { RequestTable } from '../components/RequestTable';
 import type { SortKey } from '../components/RequestTable';
 import { ToolBreakdownSection } from '../components/ToolBreakdown';
@@ -539,6 +540,8 @@ export default function SessionDetail() {
           </div>
         ))}
       </div>
+
+      <SpeedSummary speed={trend.data?.speed} />
 
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

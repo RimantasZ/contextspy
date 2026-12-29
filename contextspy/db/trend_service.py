@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session as OrmSession, load_only
 
 from contextspy.analysis.accounting import cached_share_pct
 from contextspy.analysis.blocks import Direction
+from contextspy.analysis.timing import request_speeds, summarize
 from contextspy.db.models import BlockRecord, Request
 
 BlockCounts = dict[str, int]
@@ -84,12 +85,20 @@ METRICS: tuple[Metric, ...] = (
            "No streamed responses (TTFT needs streaming)", lambda r, _c: r.ttft_ms),
     Metric("duration_ms", "Latency", "ms", False,
            "No completed responses", lambda r, _c: r.duration_ms),
+    Metric("decode_tps", "Generation speed", "tps", True,
+           "No request qualified (needs 50+ output tokens and a 200 ms+ generation window)",
+           lambda r, _c: request_speeds(r)[1].tps),
+    Metric("prefill_tps", "Prompt processing speed", "tps", True,
+           "No request qualified (needs 5k+ uncached tokens over HTTP, or server-reported timings)",
+           lambda r, _c: request_speeds(r)[0].tps),
 )
 
 _COLUMNS = (
     Request.id, Request.session_id, Request.session_seq, Request.timestamp, Request.started_at,
     Request.purpose, Request.context_fidelity, Request.tokens_total_input, Request.tokens_total_output,
     Request.provider_input_tokens, Request.cache_read_tokens, Request.ttft_ms, Request.duration_ms,
+    Request.transport, Request.timing_source, Request.prefill_tokens, Request.prefill_ms,
+    Request.decode_tokens, Request.decode_ms,
     *(getattr(Request, column) for _id, _label, column in _CONTEXT_PARTS + _OUTPUT_PARTS),
 )
 
@@ -170,6 +179,14 @@ def build_session_trend(db: OrmSession, session_id: str, graph: dict) -> dict[st
         })
     return {
         "session_id": session_id,
+        "speed": {
+            kind: dict(zip(
+                ("qualified", "total", "weighted_tps", "median_tps", "reported"),
+                (lambda x: (x.qualified, x.total, x.weighted_tps, x.median_tps, x.reported))(
+                    summarize(ordered, kind)),
+            ))
+            for kind in ("prefill", "decode")
+        },
         "metrics": [
             {"id": m.id, "label": m.label, "unit": m.unit, "estimated": m.estimated,
              "empty_hint": m.empty_hint, "kind": m.kind,

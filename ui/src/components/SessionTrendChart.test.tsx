@@ -37,8 +37,11 @@ function point(seq: number, values: Partial<Record<string, number | null>>, fide
   }
 }
 
+const emptySpeed = { qualified: 0, total: 0, weighted_tps: null, median_tps: null, reported: 0 }
+
 const data: SessionTrend = {
   session_id: 's1',
+  speed: { prefill: emptySpeed, decode: emptySpeed },
   metrics: [
     { id: 'context_estimated', label: 'Context size (estimated)', unit: 'tokens', estimated: true, empty_hint: null, kind: 'scalar', parts: [] },
     {
@@ -52,6 +55,7 @@ const data: SessionTrend = {
     },
     { id: 'block_count', label: 'Blocks (input)', unit: 'count', estimated: false, empty_hint: 'No block data for these requests', kind: 'scalar', parts: [] },
     { id: 'cache_hit_pct', label: 'Cache hit %', unit: 'percent', estimated: false, empty_hint: 'Provider did not report cache usage', kind: 'scalar', parts: [] },
+    { id: 'decode_tps', label: 'Generation speed', unit: 'tps', estimated: true, empty_hint: 'No request qualified', kind: 'scalar', parts: [] },
   ],
   series: [
     { key: 'c1', label: 'Conversation 1', auxiliary: false, request_count: 2, points: [point(1, {}), point(2, {}, 'partial')] },
@@ -72,7 +76,7 @@ describe('SessionTrendChart', () => {
     const { props } = show()
     const select = screen.getByRole('combobox', { name: 'Trend metric' }) as HTMLSelectElement
     expect(Array.from(select.options).map((o) => o.text)).toEqual([
-      'Context size (estimated)', 'Context composition (estimated)', 'Blocks (input)', 'Cache hit %',
+      'Context size (estimated)', 'Context composition (estimated)', 'Blocks (input)', 'Cache hit %', 'Generation speed',
     ])
     fireEvent.change(select, { target: { value: 'cache_hit_pct' } })
     expect(props.onMetricChange).toHaveBeenCalledWith('cache_hit_pct')
@@ -111,6 +115,11 @@ describe('SessionTrendChart', () => {
   it('shows the metric empty hint when no plotted point has a value', () => {
     show({ metricId: 'cache_hit_pct' })
     expect(screen.getByText('Provider did not report cache usage')).toBeTruthy()
+  })
+
+  it('shows the empty hint of a speed metric no request qualified for', () => {
+    show({ metricId: 'decode_tps' })
+    expect(screen.getByText('No request qualified')).toBeTruthy()
   })
 
   it('shows loading and empty states', () => {

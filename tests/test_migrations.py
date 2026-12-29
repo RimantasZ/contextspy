@@ -36,7 +36,7 @@ def test_inspect_migration_state_is_read_only_for_legacy_database(tmp_path):
     version_from, pending = migrations.inspect_migration_state(db_path)
 
     assert version_from == 1
-    assert pending == [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    assert pending == [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     assert db_path.read_bytes() == original_bytes
     with sqlite3.connect(db_path) as conn:
         tables = {
@@ -115,7 +115,7 @@ def test_db_upgrade_copies_database_before_initialization(monkeypatch, tmp_path)
     settings = Settings(config_dir=tmp_path)
     settings.storage.db_path = db_path
     monkeypatch.setattr(Settings, "load", classmethod(lambda cls: settings))
-    monkeypatch.setattr(migrations, "inspect_migration_state", lambda path: (1, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))
+    monkeypatch.setattr(migrations, "inspect_migration_state", lambda path: (1, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]))
 
     events = []
     real_create_backup = migrations.create_migration_backup
@@ -138,8 +138,8 @@ def test_db_upgrade_copies_database_before_initialization(monkeypatch, tmp_path)
         yield object()
 
     monkeypatch.setattr(migrations, "create_migration_backup", create_backup)
-    monkeypatch.setattr(migrations, "check_and_flag_pending_migrations", lambda db: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
-    monkeypatch.setattr(migrations, "apply_data_migrations", lambda db: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    monkeypatch.setattr(migrations, "check_and_flag_pending_migrations", lambda db: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
+    monkeypatch.setattr(migrations, "apply_data_migrations", lambda db: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
     monkeypatch.setattr(database, "init_db", init_db)
     monkeypatch.setattr(database, "get_db", get_db)
 
@@ -153,7 +153,7 @@ def test_db_upgrade_copies_database_before_initialization(monkeypatch, tmp_path)
 
     cli.db_upgrade()
 
-    backup_path = tmp_path / "profile_backup_v1_to_v12_2026-08-27-0000.back"
+    backup_path = tmp_path / "profile_backup_v1_to_v13_2026-08-27-0000.back"
     assert events == ["backup", "init"]
     with sqlite3.connect(backup_path) as backup:
         assert backup.execute("SELECT id FROM requests").fetchall() == [("old-request",)]
@@ -672,12 +672,12 @@ def test_v12_provider_response_index_repair(tmp_path, definition):
                 conn.execute("CREATE INDEX idx_requests_provider_response ON requests " + definition)
             rows = conn.execute("SELECT * FROM requests").fetchall()
             original_version = conn.execute("PRAGMA schema_version").fetchone()[0]
-        assert migrations.inspect_migration_state(path) == (11, [12])
+        assert migrations.inspect_migration_state(path) == (11, [12, 13])
         backup = migrations.create_migration_backup(path, 11, 12)
         database.init_db(path)
         with database.get_db() as db:
-            assert migrations.check_and_flag_pending_migrations(db) == [12]
-            assert migrations.apply_data_migrations(db) == [12]
+            assert migrations.check_and_flag_pending_migrations(db) == [12, 13]
+            assert migrations.apply_data_migrations(db) == [12, 13]
         with sqlite3.connect(path) as conn:
             assert [r[2] for r in conn.execute("PRAGMA index_info(idx_requests_provider_response)")] == ["provider", "provider_response_id"]
             assert conn.execute("SELECT * FROM requests").fetchall() == rows
@@ -692,7 +692,7 @@ def test_v12_provider_response_index_repair(tmp_path, definition):
             assert migrations.check_and_flag_pending_migrations(db) == []
         with sqlite3.connect(path) as conn:
             assert conn.execute("PRAGMA schema_version").fetchone()[0] == repaired_version
-        assert migrations.inspect_migration_state(path) == (12, [])
+        assert migrations.inspect_migration_state(path) == (13, [])
         with sqlite3.connect(backup) as conn:
             assert conn.execute("SELECT * FROM requests").fetchall() == rows
             assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
@@ -722,10 +722,10 @@ def test_v12_index_repair_rollback_and_retry(tmp_path):
                 raise RuntimeError("interrupt")
         with sqlite3.connect(path) as conn:
             assert [r[2] for r in conn.execute("PRAGMA index_info(idx_requests_provider_response)")] == ["provider", "provider_request_id"]
-        assert migrations.inspect_migration_state(path) == (11, [12])
+        assert migrations.inspect_migration_state(path) == (11, [12, 13])
         with database.get_db() as db:
             assert migrations.apply_data_migrations(db) == [12]
-        assert migrations.inspect_migration_state(path) == (12, [])
+        assert migrations.inspect_migration_state(path) == (13, [])
         with sqlite3.connect(path) as conn:
             assert [r[2] for r in conn.execute("PRAGMA index_info(idx_requests_provider_response)")] == ["provider", "provider_response_id"]
     finally:

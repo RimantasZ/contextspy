@@ -40,7 +40,7 @@ from sqlalchemy.orm import Session as OrmSession
 
 from contextspy.db.models import BlockRecord, Request, SchemaMeta, Session, ToolStat
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 logger = logging.getLogger(__name__)
 
@@ -1374,6 +1374,45 @@ def _migrate_to_v12(db: OrmSession) -> None:
     )
 
 
+def _migrate_to_v13(db: OrmSession) -> None:
+    """Backfill speed-estimate ingredients (prefill/decode tokens and ms, timing source).
+
+    Server-reported timings are read from the stored response body where it is still there;
+    every other row gets the inference from its TTFT, duration and token columns. Rows already
+    holding a source other than ``unknown`` are left alone, so a re-run changes nothing.
+    """
+    from contextspy.analysis.timing import (
+        UNKNOWN, compute_timing, reported_timing_from_text,
+    )
+
+    # raw_response_body is deferred in the select: it can be megabytes per row.
+    columns = (
+        Request.id, Request.provider_input_tokens, Request.cache_read_tokens,
+        Request.provider_output_tokens, Request.ttft_ms, Request.duration_ms,
+        Request.raw_response_body,
+    )
+    last_id = ""
+    while True:
+        rows = db.execute(
+            select(*columns).where(Request.timing_source == UNKNOWN, Request.id > last_id)
+            .order_by(Request.id).limit(500)
+        ).all()
+        if not rows:
+            break
+        updates = []
+        for rid, inp, cache_read, out, ttft, duration, body in rows:
+            timing = compute_timing(
+                reported_timing_from_text(body), input_tokens=inp, cache_read_tokens=cache_read,
+                output_tokens=out, ttft_ms=ttft, duration_ms=duration,
+            )
+            if timing.source != UNKNOWN:
+                updates.append({"id": rid, **timing.to_db_fields()})
+        if updates:
+            db.execute(update(Request), updates)
+        last_id = rows[-1][0]
+    db.flush()
+
+
 _DATA_MIGRATIONS: dict[int, Callable[[OrmSession], None]] = {
     2: _migrate_to_v2,
     3: _migrate_to_v3,
@@ -1386,4 +1425,5 @@ _DATA_MIGRATIONS: dict[int, Callable[[OrmSession], None]] = {
     10: _migrate_to_v10,
     11: _migrate_to_v11,
     12: _migrate_to_v12,
+    13: _migrate_to_v13,
 }

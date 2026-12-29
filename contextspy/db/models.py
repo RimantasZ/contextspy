@@ -19,6 +19,7 @@ from typing import Optional
 
 from sqlalchemy import (
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -90,6 +91,15 @@ class Request(Base):
     endpoint: Mapped[str] = mapped_column(String, nullable=False)
     duration_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     ttft_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Speed estimate ingredients (analysis/timing.py): measured tokens and milliseconds, never
+    # rates. ``timing_source`` is "reported" (server timings), "inferred" or "unknown".
+    prefill_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    prefill_ms: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    decode_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    decode_ms: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    timing_source: Mapped[str] = mapped_column(
+        String, nullable=False, default="unknown", server_default="unknown"
+    )
     status_code: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     transport: Mapped[str] = mapped_column(
         String, nullable=False, default="http", server_default="http"
@@ -174,6 +184,19 @@ class Request(Base):
 
     session: Mapped[Optional[Session]] = relationship("Session", back_populates="requests")
 
+    def speed_dict(self) -> dict:
+        """Prefill/decode speed estimate with its source and, when absent, the reason why."""
+        from contextspy.analysis.timing import request_speeds
+
+        prefill, decode = request_speeds(self)
+        return {
+            "source": self.timing_source,
+            "prefill": {"tps": prefill.tps, "tokens": self.prefill_tokens,
+                        "ms": self.prefill_ms, "reason": prefill.reason},
+            "decode": {"tps": decode.tps, "tokens": self.decode_tokens,
+                       "ms": self.decode_ms, "reason": decode.reason},
+        }
+
     def to_dict(self, include_raw: bool = True) -> dict:
         d = {
             "id": self.id,
@@ -190,6 +213,7 @@ class Request(Base):
             "endpoint": self.endpoint,
             "duration_ms": self.duration_ms,
             "ttft_ms": self.ttft_ms,
+            "speed": self.speed_dict(),
             "status_code": self.status_code,
             "transport": self.transport,
             "response_transport": self.response_transport,

@@ -30,6 +30,32 @@ export function formatRequestDuration(milliseconds: number | null): string {
   return milliseconds < 1000 ? `${milliseconds}ms` : `${(milliseconds / 1000).toFixed(1)}s`
 }
 
+function compactRate(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  if (value >= 9950) return `${(value / 1000).toFixed(0)}k`
+  if (value >= 999.5) return `${(value / 1000).toFixed(1)}k`
+  return value < 10 ? value.toFixed(1) : String(Math.round(value))
+}
+
+/** Token rate, e.g. `7.5 tok/s`, `134 tok/s`, `12.3k tok/s`. */
+export function formatTokensPerSecond(value: number | null | undefined): string {
+  return value == null || !Number.isFinite(value) ? '—' : `${compactRate(value)} tok/s`
+}
+
+/** `decode / prefill` in tok/s for a table cell, e.g. `134 / 12k`; `—` for a missing half. */
+export function formatSpeedPair(speed: { prefill: { tps: number | null }; decode: { tps: number | null } }): string {
+  return `${compactRate(speed.decode.tps)} / ${compactRate(speed.prefill.tps)}`
+}
+
+/** Tooltip for the speed cell: both rates with source, or why a half is missing. */
+export function speedPairTitle(speed: {
+  source: 'reported' | 'inferred' | 'unknown'
+  prefill: { tps: number | null; reason: string | null }
+  decode: { tps: number | null; reason: string | null }
+}): string {
+  return [`Decode (generation): ${speedLabel(speed.decode, speed.source)}`, `Prefill (prompt processing): ${speedLabel(speed.prefill, speed.source)}`].join('\n')
+}
+
 export function formatDurationSeconds(milliseconds: number | null): string {
   return milliseconds == null || milliseconds < 0 ? '—' : `${(milliseconds / 1000).toFixed(1)}s`
 }
@@ -96,3 +122,18 @@ export function apiErrorDetail(error: unknown): string {
 export function formatCount(value: number): string {
   return value.toLocaleString()
 }
+
+/** One request's speed for the metadata table: the rate and its source, or the reason there is none. */
+export function speedLabel(
+  value: { tps: number | null; reason: string | null },
+  source: 'reported' | 'inferred' | 'unknown',
+): string {
+  if (value.tps == null) return value.reason ? `— (${value.reason})` : '—'
+  return `${formatTokensPerSecond(value.tps)} (${source === 'reported' ? 'reported by server' : 'estimated'})`
+}
+
+/** Header tooltip of the request-list speed column. */
+export const SPEED_COLUMN_HELP =
+  'Decode / prefill speed in tokens per second. Decode is how fast the model generated the reply; prefill is how fast it processed the prompt.\n'
+  + 'Values are estimates worked out from time to first token, response time and token counts, unless the server reported its own timings (then the cell tooltip says so).\n'
+  + 'A dash (—) means there is no reliable value: the reply was short, arrived in a burst, the uncached prompt was small, the request was not streamed or has no timing data, or prefill cannot be measured over WebSocket. Hover a cell for the reason.'

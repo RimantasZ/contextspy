@@ -8,9 +8,17 @@
 
 ## 0.7.2
 
-- **Run `contextspy db-upgrade` once before starting** (schema v11 to v12). It backs the database up first. It repairs
+- **Run `contextspy db-upgrade` once before starting** (schema v11 to v13). It backs the database up first. It repairs
   an index on the wrong column that slowed down looking up requests by provider response ID on some older databases;
-  request data is unchanged ([#85](https://github.com/RimantasZ/contextspy/issues/85)).
+  request data is unchanged ([#85](https://github.com/RimantasZ/contextspy/issues/85)). It also fills in the speed
+  estimates below for existing requests (it reads every stored response, so it can take a while on a large database).
+- **Generation and prompt processing speed** ([#79](https://github.com/RimantasZ/contextspy/issues/79)): per request
+  and for the whole session (token-weighted average, median, trend). Server-reported timings (llama.cpp, Ollama) are
+  used when present, everything else is estimated from time to first token, response time and token counts. Shown on the
+  session Summary, in the trend chart, on the request page and as a *Decode / prefill* column
+  in the request lists. Values that
+  would be noise (short outputs, bursts, small prompts, WebSocket) are left out. See the
+  [guide](speed-estimates.md).
 - **Tools view tabs** ([#109](https://github.com/RimantasZ/contextspy/issues/109)): tables of the distinct tool
   definitions, calls and results with size, occurrences and total, next to the call tree. See the
   [guide](hot-spots.md#the-tools-page).

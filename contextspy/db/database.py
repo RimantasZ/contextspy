@@ -144,6 +144,12 @@ def _migrate(engine) -> None:
         ("sessions", "archived_at", "DATETIME"),
         # v10: file a read/edit tool call targets
         ("blocks", "file_path", "TEXT"),
+        # v13: prefill/decode speed estimate ingredients
+        ("requests", "prefill_tokens", "INTEGER"),
+        ("requests", "prefill_ms", "REAL"),
+        ("requests", "decode_tokens", "INTEGER"),
+        ("requests", "decode_ms", "REAL"),
+        ("requests", "timing_source", "TEXT NOT NULL DEFAULT 'unknown'"),
     ]
     with engine.connect() as conn:
         for table, col, col_type in new_columns:
