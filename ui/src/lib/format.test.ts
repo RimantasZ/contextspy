@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes, formatElapsedDuration, formatPercent, formatRequestDuration, formatTokensPerSecond, speedLabel } from './format'
+import { formatBytes, formatElapsedDuration, formatPercent, formatRequestDuration, formatSpeedPair, formatTokensPerSecond, speedLabel } from './format'
 
 describe('formatBytes', () => {
   it('uses binary units with one decimal', () => {
@@ -41,5 +41,12 @@ describe('speed formatting', () => {
     expect(speedLabel({ tps: 50, reason: null }, 'inferred')).toBe('50 tok/s (estimated)')
     expect(speedLabel({ tps: null, reason: 'No timing data' }, 'unknown')).toBe('— (No timing data)')
     expect(speedLabel({ tps: null, reason: null }, 'unknown')).toBe('—')
+  })
+
+  it('formats the generation / prompt pair compactly', () => {
+    const v = (tps: number | null) => ({ tps })
+    expect(formatSpeedPair({ decode: v(7.46), prefill: v(999.6) })).toBe('7.5 / 1.0k')
+    expect(formatSpeedPair({ decode: v(null), prefill: v(25_000) })).toBe('— / 25k')
+    expect(formatSpeedPair({ decode: v(null), prefill: v(null) })).toBe('— / —')
   })
 })

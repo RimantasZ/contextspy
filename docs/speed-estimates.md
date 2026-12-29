@@ -10,6 +10,9 @@ Where to find it:
 - **Session page, Summary**: two cards (generation speed, prompt processing speed) with the token-weighted average, the
   median and how many requests qualified, for example "3 of 5 requests". The trend chart has the same two metrics
   as lines per request.
+- **Request lists** (the Requests page and a session's request table): one *Decode / prefill* column in tokens per second,
+  for example `134 / 12k`. Hover the header for what the values mean. A dash marks a value that is not reliable; hover
+  a cell for the source or the reason. The column cannot be sorted.
 - **Request page**: *Generation speed* and *Prompt processing speed* in the details table, with the source or the
   reason a value is missing.
 

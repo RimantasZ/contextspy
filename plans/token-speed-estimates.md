@@ -174,6 +174,9 @@ Done:
   summary in the trend response.
 - UI: `SpeedSummary` cards on the session Summary, the two trend metrics, two rows in the request details table
   with the source or the reason a value is missing.
+- UI (added 2026-12-28): one *Decode / prefill* column in `RequestTable` (request lists on the Requests
+  page and the session page; desktop table and mobile card), header tooltip (values are estimates, what a dash means) and cell tooltip with source or reason; not sortable (rates are
+  derived at read time, there is no SQL sort key).
 - Docs: `docs/speed-estimates.md`, FAQ entry, changelog (0.7.2), `SPEC.md`.
 - Tests: `tests/test_timing.py` (formulas, every rule boundary, parsers, backfill, batches, idempotence, summary
   weighting, trend and request payloads); v12 migration tests updated for v13; vitest for formatting, the summary
@@ -196,6 +199,7 @@ a server-side cache the provider bills as a write. No cap was added (a limit tun
 docs name this limit.
 
 Not done or not verified:
+- Speed in the session PDF export, the dashboard and the conversations/lineage views.
 - No browser check of the new cards, chart metrics or request rows.
 - Anthropic `message_start` timing relative to prefill is still unverified.
 - The migration reads every stored response body, so it is slow on a big database (39 s here); not optimised.
