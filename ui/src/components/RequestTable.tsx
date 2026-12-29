@@ -4,6 +4,7 @@ import type { KeyboardEvent, MouseEvent } from 'react'
 import type { Request, Session } from '../api/client'
 import { formatRequestDuration, formatRequestTime, formatSpeedPair, SPEED_COLUMN_HELP, speedPairTitle } from '../lib/format'
 import { ContextBar } from './ContextBar'
+import { HoverTip } from './HoverTip'
 
 export type SortKey = 'timestamp' | 'tokens_total_input' | 'tokens_output_text' | 'tokens_output_thinking' | 'duration_ms' | 'status_code' | 'session' | 'provider' | 'agent' | 'model'
 
@@ -102,7 +103,7 @@ export function RequestTable({ requests, sessions, onRowClick, sortKey: external
             <SortHeader label="Input" col="tokens_total_input" sortKey={sortKey} sortDir={sortDir} onSort={sort} className="text-right" />
             <th className="w-[22%] p-2 font-medium">Context summary</th>
             <SortHeader label="Duration" col="duration_ms" sortKey={sortKey} sortDir={sortDir} onSort={sort} className="text-right" />
-            <th className="p-2 text-right font-medium" title={SPEED_COLUMN_HELP}><span className="cursor-help whitespace-nowrap border-b border-dotted border-[var(--text-muted)]">Decode / prefill</span></th>
+            <th className="p-2 text-right font-medium"><HoverTip text={SPEED_COLUMN_HELP} className="whitespace-nowrap">Decode / prefill</HoverTip></th>
             <SortHeader label="Status" col="status_code" sortKey={sortKey} sortDir={sortDir} onSort={sort} className="text-right" />
             <SortHeader label="Model / source" col="model" sortKey={sortKey} sortDir={sortDir} onSort={sort} />
             <th className="w-10 p-2"><span className="sr-only">Details</span></th>
@@ -135,7 +136,7 @@ export function RequestTable({ requests, sessions, onRowClick, sortKey: external
                 <div><span className="block text-[var(--text-muted)]">Output</span><strong className="tabular-nums">{request.tokens_total_output.toLocaleString()}</strong></div>
                 <div><span className="block text-[var(--text-muted)]">Duration</span><strong className="tabular-nums">{formatRequestDuration(request.duration_ms)}</strong></div>
               </div>
-              <div className="mt-2 text-xs" title={speedPairTitle(request.speed)}><span className="text-[var(--text-muted)]">Decode / prefill tok/s </span><strong className="tabular-nums">{formatSpeedPair(request.speed)}</strong></div>
+              <div className="mt-2 text-xs"><span className="text-[var(--text-muted)]">Decode / prefill tok/s </span><HoverTip text={speedPairTitle(request.speed)}><strong className="tabular-nums">{formatSpeedPair(request.speed)}</strong></HoverTip></div>
               <div className="mt-3"><ContextBar data={request} /></div>
               <button type="button" aria-expanded={open} onClick={(event) => toggleDetails(request.id, event)} className="mt-3 text-xs font-medium text-[var(--accent-soft-text)]">{open ? 'Hide details' : 'More details'}</button>
               {open && <RequestDetails request={request} showSession={showSession} sessionName={request.session_id ? sessionMap.get(request.session_id) : undefined} />}
@@ -159,7 +160,7 @@ function RequestRow({ request, open, showSession, sessionName, onOpen, onToggle,
         <td className="p-2 text-right tabular-nums">{request.tokens_total_input > 0 ? request.tokens_total_input.toLocaleString() : '—'}</td>
         <td className="p-2"><ContextBar data={request} /></td>
         <td className="whitespace-nowrap p-2 text-right tabular-nums text-[var(--text-muted)]">{formatRequestDuration(request.duration_ms)}</td>
-        <td className="whitespace-nowrap p-2 text-right tabular-nums text-[var(--text-muted)]" title={speedPairTitle(request.speed)}>{formatSpeedPair(request.speed)}</td>
+        <td className="whitespace-nowrap p-2 text-right tabular-nums text-[var(--text-muted)]"><HoverTip text={speedPairTitle(request.speed)}>{formatSpeedPair(request.speed)}</HoverTip></td>
         <td className="p-2 text-right"><StatusBadge request={request} /></td>
         <td className="max-w-[200px] p-2"><span className="block truncate font-medium" title={request.model ?? request.provider}>{request.model ?? '—'}</span><span className="block truncate text-[10px] text-[var(--text-muted)]">{request.provider}{request.agent ? ` · ${request.agent}` : ''}</span></td>
         <td className="p-2 text-right"><button type="button" aria-label={`${open ? 'Hide' : 'Show'} request details`} aria-expanded={open} onClick={(event) => onToggle(request.id, event)} className="app-button h-8 w-8 px-0">{open ? '−' : '+'}</button></td>

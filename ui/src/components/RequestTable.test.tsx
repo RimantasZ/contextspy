@@ -24,7 +24,7 @@ describe('RequestTable', () => {
     expect(screen.getAllByText('Agent').length).toBeGreaterThan(0)
   })
 
-  it('shows generation / prompt speed in one column, with a dash for a missing half', () => {
+  it('shows decode / prefill speed in one column, with a dash for a missing half', async () => {
     const none = { tps: null, tokens: null, ms: null, reason: 'Fewer than 50 output tokens' }
     render(<RequestTable requests={[
       makeRequest({ id: 'a', speed: { source: 'inferred', decode: { tps: 134.4, tokens: 500, ms: 3720, reason: null }, prefill: { tps: 12_345, tokens: 20_000, ms: 1620, reason: null } } }),
@@ -32,12 +32,21 @@ describe('RequestTable', () => {
       makeRequest({ id: 'c' }),
     ]} onRowClick={() => {}} />)
     expect(screen.getAllByText('134 / 12k').length).toBeGreaterThan(0)
-    const half = screen.getAllByText('— / 3.2k')[0]
-    expect(half.getAttribute('title')).toContain('Decode (generation): — (Fewer than 50 output tokens)')
-    expect(half.getAttribute('title')).toContain('Prefill (prompt processing): 3.2k tok/s (estimated)')
     expect(screen.getAllByText('— / —').length).toBeGreaterThan(0)
+
+    await userEvent.hover(screen.getAllByText('— / 3.2k')[0])
+    const cellTip = screen.getByRole('tooltip')
+    expect(cellTip.textContent).toContain('Decode (generation): — (Fewer than 50 output tokens)')
+    expect(cellTip.textContent).toContain('Prefill (prompt processing): 3.2k tok/s (estimated)')
+    await userEvent.unhover(screen.getAllByText('— / 3.2k')[0])
+    expect(screen.queryByRole('tooltip')).toBeNull()
+
     const header = screen.getByRole('columnheader', { name: 'Decode / prefill' })
-    expect(header.getAttribute('title')).toContain('are estimates')
-    expect(header.getAttribute('title')).toContain('A dash (—) means there is no reliable value')
+    expect(header.getAttribute('title')).toBeNull()
+    expect(header.querySelector('.border-b')).toBeNull() // no underline decoration
+    await userEvent.hover(screen.getByText('Decode / prefill'))
+    const headerTip = screen.getByRole('tooltip')
+    expect(headerTip.textContent).toContain('are estimates')
+    expect(headerTip.textContent).toContain('A dash (—) means there is no reliable value')
   })
 })

@@ -175,7 +175,7 @@ Done:
 - UI: `SpeedSummary` cards on the session Summary, the two trend metrics, two rows in the request details table
   with the source or the reason a value is missing.
 - UI (added 2026-12-28): one *Decode / prefill* column in `RequestTable` (request lists on the Requests
-  page and the session page; desktop table and mobile card), header tooltip (values are estimates, what a dash means) and cell tooltip with source or reason; not sortable (rates are
+  page and the session page; desktop table and mobile card), header tooltip (values are estimates, what a dash means) and cell tooltip with source or reason, both through the new `HoverTip` component (portal, fixed position: the native `title` showed nothing in the author's browser and an inline popover would be clipped by the table's scroll wrapper); not sortable (rates are
   derived at read time, there is no SQL sort key).
 - Docs: `docs/speed-estimates.md`, FAQ entry, changelog (0.7.2), `SPEC.md`.
 - Tests: `tests/test_timing.py` (formulas, every rule boundary, parsers, backfill, batches, idempotence, summary
