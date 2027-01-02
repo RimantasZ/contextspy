@@ -112,7 +112,7 @@ def start_proxy(settings: "Settings", ws_manager: "ConnectionManager | None" = N
     if _master is not None:
         return  # already running
 
-    _addon = ContextSpyAddon()
+    _addon = ContextSpyAddon(extra_host_providers=settings.extra_host_providers)
     _addon.ws_manager = ws_manager
 
     options = forward_proxy_options(settings)

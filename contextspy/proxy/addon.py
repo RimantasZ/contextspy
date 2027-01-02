@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 import uuid
+from collections.abc import Mapping
 
 from mitmproxy import http
 
@@ -88,10 +89,12 @@ _HOST_PROVIDER: list[tuple[str, str]] = [
 _OLLAMA_PORTS = {11434}
 
 
-def _detect_provider(host: str, port: int) -> str | None:
+def _detect_provider(
+    host: str, port: int, extra_host_providers: Mapping[str, str] = MappingProxyType({}),
+) -> str | None:
     if port in _OLLAMA_PORTS:
         return "ollama"
-    for pattern, provider in _HOST_PROVIDER:
+    for pattern, provider in [*_HOST_PROVIDER, *extra_host_providers.items()]:
         if host == pattern or host.endswith("." + pattern):
             return provider
     return None
@@ -223,11 +226,17 @@ class _DatabaseLineageRepository(InvocationLineageRepository):
 
 
 class ContextSpyAddon:
-    def __init__(self, provider_override: str | None = None) -> None:
+    def __init__(
+        self,
+        provider_override: str | None = None,
+        extra_host_providers: Mapping[str, str] | None = None,
+    ) -> None:
         self.ws_manager: ConnectionManager | None = None
         # When set, skip host-based detection and always use this provider.
         # Used by reverse-proxy mode where the upstream is a known local server.
         self._provider_override = provider_override
+        # Hosts from [intercepted_hosts] in config.toml, with their provider label.
+        self._extra_host_providers = dict(extra_host_providers or {})
         # Keyed by flow.id — hooks run on the addon's own DumpMaster event loop
         # (single-threaded), so no locking is needed around this dict.
         self._ws_flows: dict[str, _WsFlowState] = {}
@@ -236,7 +245,7 @@ class ContextSpyAddon:
     def _get_provider(self, host: str, port: int) -> str | None:
         if self._provider_override is not None:
             return self._provider_override
-        return _detect_provider(host, port)
+        return _detect_provider(host, port, self._extra_host_providers)
 
     @staticmethod
     def _response_document(

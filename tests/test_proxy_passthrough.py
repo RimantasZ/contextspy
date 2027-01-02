@@ -17,8 +17,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from contextspy.api.routers.proxy import proxy_pac
 from contextspy.config import Settings
-from contextspy.proxy import capture_state
+from contextspy.proxy import capture_state, runner
 from contextspy.proxy.addon import ContextSpyAddon, intercepted_host_patterns
 from contextspy.proxy.runner import forward_proxy_options
 
@@ -71,6 +72,58 @@ def test_forward_proxy_options_restrict_interception():
     assert options.listen_port == settings.proxy.port
     assert options.allow_hosts == intercepted_host_patterns(["llm.internal"])
     assert options.ignore_hosts == []
+
+
+def _settings_from(tmp_path, toml: str) -> Settings:
+    path = tmp_path / "config.toml"
+    path.write_text(toml, encoding="utf-8")
+    return Settings.load(path)
+
+
+def test_extra_host_with_a_provider_is_recorded(tmp_path):
+    settings = _settings_from(tmp_path, """
+[intercepted_hosts]
+extra_hosts = ["plain.internal", { host = "LLM.internal", provider = "anthropic" }, { host = "gw.internal" }]
+""")
+    assert settings.extra_hosts == ["plain.internal", "llm.internal", "gw.internal"]
+    addon = ContextSpyAddon(extra_host_providers=settings.extra_host_providers)
+    assert addon._get_provider("llm.internal", 443) == "anthropic"
+    assert addon._get_provider("eu.llm.internal", 8443) == "anthropic"
+    assert addon._get_provider("gw.internal", 443) == "openai"
+    # A plain host name is only decrypted, and other hosts stay unknown.
+    assert addon._get_provider("plain.internal", 443) is None
+    assert addon._get_provider("notllm.internal", 443) is None
+
+    flow = _flow("llm.internal")
+    addon.responseheaders(flow)
+    assert flow.metadata["is_sse"] is True
+
+
+def test_start_proxy_passes_extra_hosts_to_the_addon(monkeypatch):
+    settings = Settings()
+    settings.extra_host_providers = {"llm.internal": "openai"}
+    created = []
+
+    class Stop(Exception):
+        pass
+
+    def fake_addon(**kwargs):
+        created.append(kwargs)
+        raise Stop
+
+    monkeypatch.setattr(runner, "_master", None)
+    monkeypatch.setattr(runner, "ContextSpyAddon", fake_addon)
+    with pytest.raises(Stop):
+        runner.start_proxy(settings)
+    assert created == [{"extra_host_providers": {"llm.internal": "openai"}}]
+
+
+def test_extra_hosts_are_in_the_pac_file():
+    request = MagicMock()
+    request.app.state.settings = Settings(extra_hosts=["llm.internal"])
+    body = proxy_pac(request).body.decode()
+    assert 'shExpMatch(host, "llm.internal")' in body
+    assert 'shExpMatch(host, "api.anthropic.com")' in body
 
 
 def _flow(host: str, content_type: str = "text/event-stream"):

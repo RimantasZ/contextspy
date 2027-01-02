@@ -89,7 +89,7 @@ def proxy_pac(request: Request) -> PlainTextResponse:
     lines = [
         f'    if (shExpMatch(host, "{host}") || shExpMatch(host, "*.{host}")) '
         f'return "PROXY {proxy_host_port}";'
-        for host, _ in _HOST_PROVIDER
+        for host in [*(host for host, _ in _HOST_PROVIDER), *filter(None, settings.extra_hosts)]
     ]
     body = "\n".join(lines)
     content = (
